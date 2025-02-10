@@ -13,7 +13,7 @@ import { motion } from "framer-motion";
 ChartJS.register(CategoryScale, BarElement, Tooltip, Legend);
 
 interface TopReferringUrlsChartProps {
-  fetchData: () => Promise<Record<string, number>>; // Function to fetch data
+  fetchData: () => Promise<Record<string, number>>; // Function to fetch top referrers data
 }
 
 export function TopReferringUrlsChart({
@@ -26,7 +26,7 @@ export function TopReferringUrlsChart({
   useEffect(() => {
     async function loadData() {
       try {
-        const result = await fetchData(); // Fetch data from parent-provided function
+        const result = await fetchData();
         setData(result);
       } catch (err) {
         console.error("Error fetching referring URLs data:", err);
@@ -40,7 +40,7 @@ export function TopReferringUrlsChart({
 
   const sortedData = Object.entries(data)
     .sort((a, b) => b[1] - a[1])
-    .slice(0, 10); // Top 10 Referring URLs
+    .slice(0, 10);
 
   const chartData = {
     labels: sortedData.map(([url]) => url),
@@ -48,10 +48,10 @@ export function TopReferringUrlsChart({
       {
         label: "Request Count",
         data: sortedData.map(([_, count]) => count),
-        backgroundColor: "rgba(54, 162, 235, 0.8)", // Light Blue
+        backgroundColor: "rgba(54, 162, 235, 0.8)",
         borderColor: "rgba(54, 162, 235, 1)",
         borderWidth: 2,
-        hoverBackgroundColor: "rgba(75, 192, 192, 0.9)", // Aqua Blue on Hover
+        hoverBackgroundColor: "rgba(75, 192, 192, 0.9)",
       },
     ],
   };
@@ -84,7 +84,6 @@ export function TopReferringUrlsChart({
     },
   };
 
-  // Animasi untuk transisi
   const containerVariants = {
     hidden: { opacity: 0, y: 20 },
     visible: { opacity: 1, y: 0, transition: { duration: 0.6 } },
@@ -99,7 +98,7 @@ export function TopReferringUrlsChart({
         variants={containerVariants}
       >
         <h2 className="text-2xl font-semibold text-gray-800 dark:text-gray-200">
-          Loading Top Referring URLs...
+          Loading Top Referrers...
         </h2>
         <p className="text-gray-600 dark:text-gray-400 mt-2">
           Please wait while we fetch the data.
@@ -132,7 +131,7 @@ export function TopReferringUrlsChart({
       variants={containerVariants}
     >
       <h2 className="text-xl sm:text-2xl font-semibold text-gray-800 dark:text-gray-200">
-        Top Referring URLs
+        Top Referrers
       </h2>
       <div className="h-[200px] sm:h-[300px] mt-4">
         <Bar data={chartData} options={options} />
@@ -140,7 +139,7 @@ export function TopReferringUrlsChart({
 
       <div className="mt-4 sm:mt-6">
         <h3 className="text-lg sm:text-xl font-semibold text-gray-800 dark:text-gray-200">
-          Referring URLs List (Top 10)
+          Referrers List (Top 10)
         </h3>
         <ul className="mt-4 space-y-2 divide-y divide-gray-300 dark:divide-gray-600">
           {sortedData.map(([url, count]) => (
