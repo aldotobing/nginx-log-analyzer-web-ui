@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useMemo } from "react";
 import { Bar } from "react-chartjs-2";
+import { motion } from "framer-motion";
 import {
   Chart as ChartJS,
   CategoryScale,
@@ -8,9 +9,11 @@ import {
   Title,
   Tooltip,
   Legend,
+  ChartOptions,
   TooltipItem,
+  TooltipModel,
 } from "chart.js";
-import { Info } from "lucide-react";
+import { MapPin } from "lucide-react";
 
 ChartJS.register(
   CategoryScale,
@@ -23,153 +26,234 @@ ChartJS.register(
 
 interface TopIpAddressesChartProps {
   data: Record<string, number>;
+  className?: string;
 }
 
 interface IpInfo {
-  city: string; // City name
-  country: string; // Country code (e.g., "ID")
+  city: string;
+  country: string;
+  flag?: string;
 }
 
-export function TopIpAddressesChart({ data }: TopIpAddressesChartProps) {
+export function TopIpAddressesChart({ data, className = "" }: TopIpAddressesChartProps) {
   const [ipInfo, setIpInfo] = useState<Record<string, IpInfo>>({});
-
-  const fetchIpInfo = async (ip: string) => {
-    try {
-      const response = await fetch(`https://ipinfo.io/${ip}/json`);
-      const json = await response.json();
-      return {
-        city: json.city || "Unknown",
-        country: json.country || "Unknown",
-      };
-    } catch (error) {
-      console.error(`Error fetching info for IP ${ip}:`, error);
-      return { city: "Unknown", country: "Unknown" };
-    }
-  };
+  const [isLoading, setIsLoading] = useState(true);
+  const [isDarkMode, setIsDarkMode] = useState(false);
 
   useEffect(() => {
-    const fetchAllIpInfo = async () => {
-      const ips = Object.keys(data);
-      const info: Record<string, IpInfo> = {};
-      for (const ip of ips) {
-        const ipDetails = await fetchIpInfo(ip);
-        info[ip] = ipDetails;
-      }
-      setIpInfo(info);
-    };
-    fetchAllIpInfo();
+    const darkMode = document.documentElement.classList.contains("dark");
+    setIsDarkMode(darkMode);
+    const observer = new MutationObserver(() => {
+      setIsDarkMode(document.documentElement.classList.contains("dark"));
+    });
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    return () => observer.disconnect();
+  }, []);
+
+  const sortedData = useMemo(() => {
+    return Object.entries(data)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 7); // Limit to 7 for a cleaner look
   }, [data]);
+
+  useEffect(() => {
+    const fetchIpInfo = async (ip: string): Promise<IpInfo> => {
+      try {
+        const response = await fetch(`https://ipapi.co/${ip}/json/`);
+        if (!response.ok) throw new Error('Failed to fetch');
+        const json = await response.json();
+        return {
+          city: json.city || "Unknown",
+          country: json.country_name || "Unknown",
+          flag: json.country_code ? `https://flagcdn.com/16x12/${json.country_code.toLowerCase()}.png` : undefined,
+        };
+      } catch (error) {
+        console.error(`Error fetching info for IP ${ip}:`, error);
+        return { city: "N/A", country: "N/A" };
+      }
+    };
+
+    const fetchAllIpInfo = async () => {
+      setIsLoading(true);
+      const ips = sortedData.map(([ip]) => ip);
+      const infoPromises = ips.map(ip => fetchIpInfo(ip));
+      const infoArray = await Promise.all(infoPromises);
+      
+      const infoMap: Record<string, IpInfo> = {};
+      ips.forEach((ip, index) => {
+        infoMap[ip] = infoArray[index];
+      });
+
+      setIpInfo(infoMap);
+      setIsLoading(false);
+    };
+
+    if (sortedData.length > 0) {
+      fetchAllIpInfo();
+    } else {
+      setIsLoading(false);
+    }
+  }, [sortedData]);
 
   if (!data || Object.keys(data).length === 0) {
     return (
-      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-lg p-4 md:p-6">
-        <h2 className="text-base md:text-xl font-semibold text-gray-800 dark:text-gray-200">
-          Top IP Addresses
-        </h2>
-        <p className="text-gray-600 dark:text-gray-400 mt-1">
-          No IP address data available
-        </p>
+      <div className={`p-8 ${className}`}>
+        <div className="text-center">
+          <div className="w-16 h-16 mx-auto mb-4 bg-gray-100 dark:bg-gray-700 rounded-full flex items-center justify-center">
+            <MapPin className="h-8 w-8 text-gray-400" />
+          </div>
+          <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
+            No IP Address Data
+          </h3>
+          <p className="text-gray-600 dark:text-gray-400">
+            Upload logs to see top IP addresses.
+          </p>
+        </div>
       </div>
     );
   }
-
-  const sortedData = Object.entries(data)
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 10);
 
   const chartData = {
     labels: sortedData.map(([ip]) => ip),
     datasets: [
       {
         label: "Requests",
-        data: sortedData.map(([_, count]) => count),
-        backgroundColor: "rgba(93, 173, 226, 0.7)", // Light blue
-        borderRadius: 8, // Rounded bars
-        borderSkipped: false, // No sharp corners
+        data: sortedData.map(([, count]) => count),
+        backgroundColor: isDarkMode ? 'rgba(59, 130, 246, 0.5)' : 'rgba(59, 130, 246, 0.7)',
+        borderColor: 'rgba(59, 130, 246, 1)',
+        borderWidth: 2,
+        borderRadius: 6,
+        hoverBackgroundColor: 'rgba(59, 130, 246, 1)',
       },
     ],
   };
 
-  const options = {
+  const options: ChartOptions<'bar'> = {
+    indexAxis: 'y' as const,
     responsive: true,
     maintainAspectRatio: false,
+    animation: {
+      duration: 1200,
+      easing: 'easeOutQuart'
+    },
     plugins: {
+      legend: { display: false },
       tooltip: {
-        backgroundColor: "rgba(0, 0, 0, 0.7)",
-        titleColor: "#fff",
-        bodyColor: "#fff",
-        borderWidth: 0,
-        cornerRadius: 4,
-        padding: 8,
+        enabled: true,
+        backgroundColor: isDarkMode ? "rgba(17, 24, 39, 0.9)" : "rgba(255, 255, 255, 0.9)",
+        titleColor: isDarkMode ? "#F9FAFB" : "#111827",
+        bodyColor: isDarkMode ? "#D1D5DB" : "#374151",
+        borderColor: isDarkMode ? "rgba(209, 213, 219, 0.2)" : "rgba(0, 0, 0, 0.1)",
+        borderWidth: 1,
+        padding: 15,
+        cornerRadius: 12,
+        displayColors: false,
         callbacks: {
-          label: (tooltipItem: TooltipItem<"bar">) => {
-            const ip = tooltipItem.label ?? "Unknown";
-            const count = tooltipItem.raw as number;
-            return `${ip}: ${count.toLocaleString()} requests`;
+          title: (items: TooltipItem<"bar">[]) => {
+            const item = items[0];
+            return `IP: ${item.label}`;
+          },
+          label: (context: TooltipItem<"bar">) => {
+            const ip = context.label;
+            const count = context.raw as number;
+            const location = ipInfo[ip] ? `${ipInfo[ip].city}, ${ipInfo[ip].country}` : 'Loading...';
+            return [
+              `Requests: ${count.toLocaleString()}`,
+              `Location: ${location}`
+            ];
           },
         },
       },
-      legend: {
-        display: false,
-      },
     },
     scales: {
-      x: {
+      y: {
         grid: { display: false },
         ticks: {
+          color: isDarkMode ? "#9ca3af" : "#6b7280",
           font: { size: 10 },
-          color: "#7f8c8d",
         },
       },
-      y: {
+      x: {
+        beginAtZero: true,
         grid: {
-          color: "rgba(200, 200, 200, 0.2)",
-          drawBorder: false,
+          color: isDarkMode ? "rgba(255, 255, 255, 0.1)" : "rgba(0, 0, 0, 0.05)",
         },
         ticks: {
-          callback: (tickValue: string | number) =>
-            typeof tickValue === "number"
-              ? tickValue.toLocaleString()
-              : tickValue,
-          font: { size: 10 },
-          color: "#7f8c8d",
+          color: isDarkMode ? "#9ca3af" : "#6b7280",
         },
+        border: {
+          display: false
+        }
       },
     },
   };
 
+  const containerVariants = {
+    hidden: { opacity: 0 },
+    visible: {
+      opacity: 1,
+      transition: { staggerChildren: 0.05 }
+    }
+  };
+
+  const itemVariants = {
+    hidden: { x: -10, opacity: 0 },
+    visible: {
+      x: 0,
+      opacity: 1,
+    }
+  };
+
   return (
-    <div className="bg-white dark:bg-gray-900 rounded-xl shadow-lg p-4 md:p-6 transition-all duration-300 hover:shadow-xl">
-      <h2 className="text-base md:text-xl font-semibold text-gray-800 dark:text-gray-200">
-        Top IP Addresses
-      </h2>
-      <div className="h-[200px] md:h-[300px] mt-4 md:mt-6">
-        <Bar data={chartData} options={options} />
+    <div className={className}>
+      <div className="p-6 pb-4 border-b border-gray-200/50 dark:border-gray-700/50">
+        <h2 className="text-xl font-bold text-gray-900 dark:text-white flex items-center space-x-2">
+          <MapPin className="h-5 w-5 text-blue-500" />
+          <span>Top IP Addresses</span>
+        </h2>
+        <p className="text-gray-600 dark:text-gray-400 mt-1">
+          Top IP addresses by request volume.
+        </p>
       </div>
 
-      <div className="mt-4 md:mt-5">
-        <h3 className="text-base md:text-lg font-semibold text-gray-800 dark:text-gray-200 mb-3 md:mb-4">
-          IP Address List (Top 10)
-        </h3>
-        <div className="flex flex-col gap-1 md:gap-2">
-          {sortedData.map(([ip, count]) => (
-            <div
-              key={ip}
-              className="grid grid-cols-3 gap-2 md:gap-4 bg-white dark:bg-gray-800 px-2 md:px-4 py-2 rounded-lg shadow-sm hover:bg-gray-100 dark:hover:bg-gray-700 transition-all duration-300"
-            >
-              <span className="text-gray-800 dark:text-gray-300 font-light text-xs md:text-sm col-span-1 truncate">
-                {ip}
-              </span>
-              <span className="text-gray-600 dark:text-gray-400 text-xs md:text-sm col-span-1 truncate">
-                {ipInfo[ip]
-                  ? `${ipInfo[ip].city}, ${ipInfo[ip].country}`
-                  : "Fetching..."}
-              </span>
-              <span className="text-gray-700 dark:text-gray-400 font-medium text-right text-xs md:text-sm col-span-1">
-                {count.toLocaleString()} reqs
-              </span>
-            </div>
-          ))}
+      <div className="p-6 space-y-6">
+        <div className="h-[250px] relative">
+          <Bar data={chartData} options={options} />
+        </div>
+
+        <div className="flex flex-col pt-4 border-t border-gray-200/50 dark:border-gray-700/50">
+          <div className="grid grid-cols-12 gap-2 px-2 pb-2 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">
+            <div className="col-span-5">IP Address</div>
+            <div className="col-span-5">Location</div>
+            <div className="col-span-2 text-right">Requests</div>
+          </div>
+          <motion.div
+            className="flex flex-col mt-2 space-y-1"
+            variants={containerVariants}
+            initial="hidden"
+            animate="visible"
+          >
+            {sortedData.map(([ip, count]) => (
+              <motion.div
+                key={ip}
+                variants={itemVariants}
+                className="grid grid-cols-12 gap-2 items-center p-2 rounded-md hover:bg-gray-100 dark:hover:bg-gray-700/50 transition-colors"
+              >
+                <div className="col-span-5 text-sm font-mono truncate text-gray-700 dark:text-gray-300">{ip}</div>
+                <div className="col-span-5 text-xs text-gray-600 dark:text-gray-400 truncate">
+                  {isLoading ? (
+                    <div className="h-4 bg-gray-200 dark:bg-gray-700 rounded animate-pulse w-3/4"></div>
+                  ) : (
+                    <div className="flex items-center gap-2">
+                      {ipInfo[ip]?.flag && <img src={ipInfo[ip].flag} alt={ipInfo[ip].country} className="w-4 h-3" />}
+                      <span>{ipInfo[ip] ? `${ipInfo[ip].city}, ${ipInfo[ip].country}` : 'N/A'}</span>
+                    </div>
+                  )}
+                </div>
+                <div className="col-span-2 text-sm font-medium text-right text-gray-800 dark:text-gray-200">{count.toLocaleString()}</div>
+              </motion.div>
+            ))}
+          </motion.div>
         </div>
       </div>
     </div>
