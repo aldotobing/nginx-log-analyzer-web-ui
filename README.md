@@ -22,7 +22,7 @@ Parsing and aggregation happen in the browser, so uploaded and fetched logs are 
 
 ### Requirements
 
-- Node.js 18.18 or newer (Node.js 20 LTS recommended)
+- Node.js 20.9 or newer (Node.js 22 LTS recommended)
 - pnpm
 
 ### Run Locally

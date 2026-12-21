@@ -1,6 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+  type FormEvent,
+} from "react";
 import type { LucideIcon } from "lucide-react";
 import {
   BarChart3,
@@ -28,32 +34,32 @@ type Analysis =
     }
   | { type: "live"; wsUrl: string };
 
+const subscribeNoop = () => () => {};
+const getClientSnapshot = () => true;
+const getServerSnapshot = () => false;
+
+function getInitialDarkMode() {
+  if (typeof window === "undefined") return false;
+  const storedTheme = localStorage.getItem("darkMode");
+  const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+  if (storedTheme === null) return prefersDark;
+  try {
+    return JSON.parse(storedTheme) === true;
+  } catch {
+    return prefersDark;
+  }
+}
+
 export default function Home() {
   const [analysis, setAnalysis] = useState<Analysis | null>(null);
-  const [isDarkMode, setIsDarkMode] = useState(false);
-  const [isLoaded, setIsLoaded] = useState(false);
+  const [isDarkMode, setIsDarkMode] = useState(getInitialDarkMode);
+  const isLoaded = useSyncExternalStore(
+    subscribeNoop,
+    getClientSnapshot,
+    getServerSnapshot
+  );
   const [wsUrl, setWsUrl] = useState("");
   const [intakeError, setIntakeError] = useState<string | null>(null);
-
-  useEffect(() => {
-    const storedTheme = localStorage.getItem("darkMode");
-    const prefersDark = window.matchMedia(
-      "(prefers-color-scheme: dark)"
-    ).matches;
-
-    let nextDark = prefersDark;
-    if (storedTheme !== null) {
-      try {
-        nextDark = JSON.parse(storedTheme) === true;
-      } catch {
-        nextDark = prefersDark;
-      }
-    }
-
-    document.documentElement.classList.toggle("dark", nextDark);
-    setIsDarkMode(nextDark);
-    setIsLoaded(true);
-  }, []);
 
   useEffect(() => {
     if (!isLoaded) return;
@@ -97,7 +103,7 @@ export default function Home() {
   }
 
   return (
-    <div className="min-h-screen bg-[var(--app-bg)] text-[var(--app-text)]">
+    <div className="flex min-h-screen flex-col bg-[var(--app-bg)] text-[var(--app-text)]">
       <header className="sticky top-0 z-40 border-b border-[var(--app-border)] bg-[var(--app-bg)]">
         <div className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
           <div className="flex min-w-0 items-center gap-2.5">
@@ -134,7 +140,7 @@ export default function Home() {
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
         {analysis?.type === "file" ? (
           <div className="space-y-5">
             <ReportHeader
@@ -254,6 +260,28 @@ export default function Home() {
           </div>
         )}
       </main>
+
+      <footer className="border-t border-[var(--app-border)]">
+        <div className="mx-auto flex w-full max-w-7xl flex-col items-center justify-between gap-2 px-4 py-4 text-xs app-muted sm:flex-row sm:px-6 lg:px-8">
+          <p>HTTP Log Analyzer · Browser-based access log analysis</p>
+          <a
+            href="https://github.com/aldotobing"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Aldo Tobing on GitHub"
+            className="inline-flex items-center gap-1.5 font-medium transition-colors hover:text-[var(--app-text)]"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+              className="h-3.5 w-3.5 fill-current"
+            >
+              <path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12" />
+            </svg>
+            Aldo Tobing
+          </a>
+        </div>
+      </footer>
     </div>
   );
 }

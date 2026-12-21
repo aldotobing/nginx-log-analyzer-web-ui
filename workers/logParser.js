@@ -203,7 +203,7 @@ self.onmessage = (e) => {
       }
 
       return null;
-    } catch (error) {
+    } catch {
       return null;
     }
   };
@@ -239,7 +239,6 @@ self.onmessage = (e) => {
       bodyBytesSent,
       referer,
       userAgent,
-      xForwardedFor,
     } = parsedLine;
 
     if (!validHttpMethods.includes(method)) return;

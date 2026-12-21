@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   ChevronLeft,
   ChevronRight,
@@ -32,17 +32,18 @@ export function RecentAttacksTable({
     [data]
   );
 
-  useEffect(() => {
-    if (attackTypeFilter && !attackTypes.includes(attackTypeFilter)) {
-      setAttackTypeFilter("");
-      setPage(0);
-    }
-  }, [attackTypes, attackTypeFilter]);
+  const activeAttackTypeFilter =
+    attackTypeFilter && attackTypes.includes(attackTypeFilter)
+      ? attackTypeFilter
+      : "";
 
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase();
     return data.filter((item) => {
-      if (attackTypeFilter && item.attackType !== attackTypeFilter) {
+      if (
+        activeAttackTypeFilter &&
+        item.attackType !== activeAttackTypeFilter
+      ) {
         return false;
       }
       if (!query) return true;
@@ -55,14 +56,15 @@ export function RecentAttacksTable({
         item.method ?? "",
       ].some((value) => value.toLowerCase().includes(query));
     });
-  }, [data, search, attackTypeFilter]);
+  }, [data, search, activeAttackTypeFilter]);
 
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const currentPage = Math.min(page, pageCount - 1);
   const startIndex = currentPage * PAGE_SIZE;
   const pageRows = filtered.slice(startIndex, startIndex + PAGE_SIZE);
   const endIndex = Math.min(startIndex + PAGE_SIZE, filtered.length);
-  const hasControls = search.trim().length > 0 || attackTypeFilter.length > 0;
+  const hasControls =
+    search.trim().length > 0 || activeAttackTypeFilter.length > 0;
 
   return (
     <section className={`panel overflow-hidden ${className}`}>
@@ -112,7 +114,7 @@ export function RecentAttacksTable({
           </div>
 
           <select
-            value={attackTypeFilter}
+            value={activeAttackTypeFilter}
             onChange={(event) => {
               setAttackTypeFilter(event.target.value);
               setPage(0);

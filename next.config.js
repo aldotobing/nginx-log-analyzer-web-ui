@@ -1,16 +1,10 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  output: "export", // Generate a static site
-  eslint: {
-    ignoreDuringBuilds: true,
-  },
+  output: "export",
   images: {
-    unoptimized: true, // Disable image optimization for static export
+    unoptimized: true,
   },
-  experimental: {
-    optimizeCss: false, // Disable CSS optimization (optional)
-  },
-  trailingSlash: true, // Ensure static export works with trailing slashes
+  trailingSlash: true,
 };
 
 module.exports = nextConfig;

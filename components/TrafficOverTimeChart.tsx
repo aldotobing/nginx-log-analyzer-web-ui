@@ -137,7 +137,7 @@ export default function TrafficOverTimeChart({
         },
       },
     }),
-    [isDark]
+    [isDark, gridColor, tickColor]
   );
 
   return (

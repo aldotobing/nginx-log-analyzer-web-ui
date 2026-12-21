@@ -248,11 +248,10 @@ export function LiveDashboard({ wsUrl: initialWsUrl }: LiveDashboardProps) {
 
   useEffect(() => {
     attemptRef.current = 0;
-    setReconnectAttempt(0);
-    setInputUrl(initialWsUrl);
-    connect(initialWsUrl, true);
+    const connectTimer = setTimeout(() => connect(initialWsUrl, true), 0);
 
     return () => {
+      clearTimeout(connectTimer);
       if (reconnectTimeoutRef.current) {
         clearTimeout(reconnectTimeoutRef.current);
         reconnectTimeoutRef.current = null;
