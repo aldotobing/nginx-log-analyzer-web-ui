@@ -1,0 +1,46 @@
+1:"$Sreact.fragment"
+2:"/_next/static/chunks/2hsban1aa16gj.js"
+3:I[5837,["$2"],"default"]
+4:I[35914,["$2"],"default"]
+8:I[37713,["$2"],"ClientPageRoot"]
+9:"/_next/static/chunks/3i7bxehf9fv41.js"
+a:I[31713,["$2","$9"],"default"]
+d:I[2210,["$2"],"OutletBoundary"]
+e:"$Sreact.suspense"
+11:"ViewportBoundary"
+12:I[2210,["$2"],"$11"]
+13:"MetadataBoundary"
+14:I[2210,["$2"],"$13"]
+:HL["/_next/static/chunks/2xbfrj4bxvygd.css","style"]
+6:X
+7:[["children",{"s":"__PAGE__","h":160,"d":{"r":["$","$1","c",{"children":[["$","$L8",null,{"Component":"$a","serverProvidedParams":{"searchParams":{},"params":{},"promises":["$@b","$@c"]}}],[["$","script","script-0",{"src":"/_next/static/chunks/3i7bxehf9fv41.js","async":true}]],["$","$Ld",null,{"children":["$","$e",null,{"name":"Next.MetadataOutlet","children":"$@f"}]}]]}],"p":"$@10","v":null,"s":"$6"}}]]
+0:{"t":{"t":{"s":"","h":80,"d":{"r":["$","$1","c",{"children":[[["$","link","0",{"rel":"stylesheet","href":"/_next/static/chunks/2xbfrj4bxvygd.css","precedence":"next"}],["$","script","script-0",{"src":"/_next/static/chunks/2hsban1aa16gj.js","async":true}]],["$","html",null,{"lang":"en","suppressHydrationWarning":true,"children":["$","body",null,{"className":"OU16Qa_className min-h-screen","children":[["$","$L3",null,{"parallelRouterKey":"children","template":["$","$L4",null,{}],"notFound":[[["$","title",null,{"children":"404: This page could not be found."}],["$","div",null,{"style":{"fontFamily":"system-ui,\"Segoe UI\",Roboto,Helvetica,Arial,sans-serif,\"Apple Color Emoji\",\"Segoe UI Emoji\"","height":"100vh","textAlign":"center","display":"flex","flexDirection":"column","alignItems":"center","justifyContent":"center"},"children":["$","div",null,{"children":[["$","style",null,{"dangerouslySetInnerHTML":{"__html":"body{color:#000;background:#fff;margin:0}.next-error-h1{border-right:1px solid rgba(0,0,0,.3)}@media (prefers-color-scheme:dark){body{color:#fff;background:#000}.next-error-h1{border-right:1px solid rgba(255,255,255,.3)}}"}}],["$","h1",null,{"className":"next-error-h1","style":{"display":"inline-block","margin":"0 20px 0 0","padding":"0 23px 0 0","fontSize":24,"fontWeight":500,"verticalAlign":"top","lineHeight":"49px"},"children":404}],["$","div",null,{"style":{"display":"inline-block"},"children":["$","h2",null,{"style":{"fontSize":14,"fontWeight":400,"lineHeight":"49px","margin":0},"children":"This page could not be found."}]}]]}]}]],[]]}],["$","script",null,{"type":"application/ld+json","dangerouslySetInnerHTML":{"__html":"{\"@context\":\"https://schema.org\",\"@type\":\"WebApplication\",\"name\":\"HTTP Log Analyzer\",\"url\":\"https://http-log-analyzer.vercel.app/\",\"description\":\"Analyze HTTP access logs in your browser. Upload a file, fetch a URL, or stream live over WebSocket to uncover traffic patterns, errors, and suspicious activity.\",\"applicationCategory\":\"DeveloperApplication\",\"operatingSystem\":\"Any\",\"browserRequirements\":\"Requires JavaScript\",\"featureList\":[\"HTTP access log analysis\",\"Browser-based log parsing\",\"Interactive traffic and error charts\",\"Suspicious IP and attack detection\",\"Live WebSocket log streaming\"]}"}}]]}]}]]}],"p":"$@5","v":null,"s":"$6"},"c":"$Q7"},"h":{"r":["$","$1","h",{"children":[null,["$","$L12",null,{"children":[["$","meta","0",{"charSet":"utf-8"}],["$","meta","1",{"name":"viewport","content":"width=device-width, initial-scale=1"}],["$","meta","2",{"name":"theme-color","content":"#f4f6f6","media":"(prefers-color-scheme: light)"}],["$","meta","3",{"name":"theme-color","content":"#0d1114","media":"(prefers-color-scheme: dark)"}],["$","meta","4",{"name":"color-scheme","content":"light dark"}]]}],["$","$L14",null,{"children":[["$","div",null,{"hidden":true,"children":["$","$e",null,{"name":"Next.Metadata","children":[["$","title","0",{"children":"HTTP Log Analyzer — Turn Access Logs into Clear Insight"}],["$","meta","1",{"name":"description","content":"Analyze HTTP access logs in your browser. Upload a file, fetch a URL, or stream live over WebSocket to uncover traffic patterns, errors, and suspicious activity."}],["$","meta","2",{"name":"application-name","content":"HTTP Log Analyzer"}],["$","link","3",{"rel":"author","href":"https://github.com/aldotobing"}],["$","meta","4",{"name":"author","content":"Aldo Tobing"}],["$","meta","5",{"name":"keywords","content":"HTTP log analyzer,access log analyzer,HTTP access logs,web traffic analysis,log analysis,error monitoring,suspicious IP detection,WebSocket log streaming"}],["$","meta","6",{"name":"creator","content":"Aldo Tobing"}],["$","meta","7",{"name":"publisher","content":"Aldo Tobing"}],["$","meta","8",{"name":"robots","content":"index, follow"}],["$","meta","9",{"name":"googlebot","content":"index, follow, max-video-preview:-1, max-image-preview:large, max-snippet:-1"}],["$","meta","10",{"name":"category","content":"technology"}],["$","link","11",{"rel":"canonical","href":"https://http-log-analyzer.vercel.app/"}],["$","meta","12",{"property":"og:title","content":"HTTP Log Analyzer — Turn Access Logs into Clear Insight"}],["$","meta","13",{"property":"og:description","content":"Analyze HTTP access logs in your browser. Upload a file, fetch a URL, or stream live over WebSocket to uncover traffic patterns, errors, and suspicious activity."}],"$L15","$L16","$L17","$L18","$L19","$L1a","$L1b","$L1c","$L1d","$L1e","$L1f","$L20","$L21","$L22","$L23","$L24","$L25","$L26"]}]}],null]}],"$L27"]}],"p":"$@28","v":null,"s":"$6"}},"u":"$@29","b":"0xFORcQRDdE8iVY0OXXVf"}
+2a:I[14174,["$2"],"IconMark"]
+b:{}
+c:"$7:0:1:d:r:props:children:0:props:serverProvidedParams:params"
+f:null
+15:["$","meta","14",{"property":"og:url","content":"https://http-log-analyzer.vercel.app/"}]
+16:["$","meta","15",{"property":"og:site_name","content":"HTTP Log Analyzer"}]
+17:["$","meta","16",{"property":"og:locale","content":"en_US"}]
+18:["$","meta","17",{"property":"og:image","content":"https://http-log-analyzer.vercel.app/og-image.png"}]
+19:["$","meta","18",{"property":"og:image:type","content":"image/png"}]
+1a:["$","meta","19",{"property":"og:image:width","content":"1200"}]
+1b:["$","meta","20",{"property":"og:image:height","content":"630"}]
+1c:["$","meta","21",{"property":"og:image:alt","content":"HTTP Log Analyzer dashboard preview showing traffic metrics, errors, and suspicious IP insights"}]
+1d:["$","meta","22",{"property":"og:type","content":"website"}]
+1e:["$","meta","23",{"name":"twitter:card","content":"summary_large_image"}]
+1f:["$","meta","24",{"name":"twitter:title","content":"HTTP Log Analyzer — Turn Access Logs into Clear Insight"}]
+20:["$","meta","25",{"name":"twitter:description","content":"Analyze HTTP access logs in your browser. Upload a file, fetch a URL, or stream live over WebSocket to uncover traffic patterns, errors, and suspicious activity."}]
+21:["$","meta","26",{"name":"twitter:image","content":"https://http-log-analyzer.vercel.app/og-image.png"}]
+22:["$","meta","27",{"name":"twitter:image:alt","content":"HTTP Log Analyzer dashboard preview showing traffic metrics, errors, and suspicious IP insights"}]
+23:["$","meta","28",{"name":"twitter:image:width","content":"1200"}]
+24:["$","meta","29",{"name":"twitter:image:height","content":"630"}]
+25:["$","link","30",{"rel":"icon","href":"/favicon.ico?favicon.1pfsj8cui1-fn.ico","sizes":"48x48","type":"image/x-icon"}]
+26:["$","$L2a","31",{}]
+27:["$","meta",null,{"name":"next-size-adjust","content":""}]
+6:300
+29:true
+6:C
+5:"$undefined"
+28:"$undefined"
+10:"$undefined"

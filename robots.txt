@@ -1,0 +1,5 @@
+User-Agent: *
+Allow: /
+
+Host: https://http-log-analyzer.vercel.app
+Sitemap: https://http-log-analyzer.vercel.app/sitemap.xml
