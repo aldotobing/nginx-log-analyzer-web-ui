@@ -6,9 +6,9 @@ import type React from "react";
 const inter = Inter({ subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "HTTP Log Analyzer - Analyze & Visualize Web Server Logs",
+  title: "HTTP Log Analyzer - Web Traffic Operations Console",
   description:
-    "Analyze and visualize your Nginx and Apache HTTPD logs with ease. Gain insights into server performance and web traffic with HTTP Log Analyzer.",
+    "Analyze Nginx and Apache access logs with traffic, response, referrer, and security intelligence in a professional operations dashboard.",
   generator: "Aldo Tobing",
   keywords: [
     "HTTP Log Analyzer",
@@ -20,9 +20,9 @@ export const metadata: Metadata = {
   ],
   applicationName: "HTTP Log Analyzer",
   openGraph: {
-    title: "HTTP Log Analyzer - Analyze & Visualize Web Server Logs",
+    title: "HTTP Log Analyzer - Web Traffic Operations Console",
     description:
-      "Analyze your Nginx and Apache HTTPD logs with powerful insights into your server's traffic and performance.",
+      "Analyze Nginx and Apache access logs with traffic, response, referrer, and security intelligence.",
     url: "https://nginx.aldotobing.online",
     siteName: "HTTP Log Analyzer",
     images: [
@@ -37,9 +37,9 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Log Analyzer - Analyze & Visualize Nginx and Apache Logs",
+    title: "HTTP Log Analyzer - Web Traffic Operations Console",
     description:
-      "Analyze your Nginx and Apache HTTPD logs with powerful insights into your server's traffic and performance.",
+      "Analyze Nginx and Apache access logs with traffic, response, referrer, and security intelligence.",
     images: ["https://nginx.aldotobing.online/assets/img/analyze.jpg"],
   },
   alternates: {
@@ -68,7 +68,7 @@ export default function RootLayout({
               name: "HTTP Log Analyzer",
               url: "https://nginx.aldotobing.online",
               description:
-                "Analyze your Nginx and Apache HTTPD logs with powerful insights into your server's traffic and performance.",
+                "Analyze Nginx and Apache access logs with traffic, response, referrer, and security intelligence.",
               applicationCategory: "Utility",
               operatingSystem: "All",
               keywords: [
@@ -83,7 +83,7 @@ export default function RootLayout({
           }}
         />
       </head>
-      <body className={inter.className}>{children}</body>
+      <body className={`${inter.className} min-h-screen`}>{children}</body>
     </html>
   );
 }

@@ -204,15 +204,15 @@ export function RecentAttacksTable({ data, className = "" }: RecentAttacksTableP
     <div className={className}>
       {/* Header */}
       <div className="px-6 py-6 pb-4 border-b border-gray-200/50 dark:border-gray-700/50">
-        <h2 className="text-xl font-bold flex items-center gap-2 text-gray-900 dark:text-white">
-          <Shield className="h-5 w-5 text-red-500" />
+        <h2 className="text-xl font-semibold flex items-center gap-2 text-[#172026] dark:text-[#f6faf8]">
+          <Shield className="h-5 w-5 text-[#bb4545] dark:text-[#df6969]" />
           Recent Security Events
         </h2>
-        <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">Detected threats and suspicious activities from logs</p>
+        <p className="text-sm text-[#68757d] dark:text-[#9eaaaf] mt-1">Detected threats and suspicious activities from logs</p>
       </div>
 
       {/* Filter Controls */}
-      <div className="px-6 py-4 border-b border-gray-200/50 dark:border-gray-700/50 bg-gray-50/50 dark:bg-gray-700/30">
+      <div className="px-6 py-4 border-b border-gray-200/50 bg-[#f8faf9] dark:border-gray-700/50 dark:bg-[#11191d]">
         <div className="flex flex-col md:flex-row gap-4">
             {/* Global Search */}
             <div className="flex-1 relative">
@@ -220,7 +220,7 @@ export function RecentAttacksTable({ data, className = "" }: RecentAttacksTableP
               <input
                 type="text"
                 placeholder="Search request paths..."
-                className="w-full pl-10 pr-4 py-2.5 text-sm border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 shadow-sm transition-all"
+                className="w-full rounded-lg border border-[#cfd8d6] bg-white py-2.5 pl-10 pr-4 text-sm text-[#1d252c] shadow-sm outline-none transition-all focus:border-[#247a7a] focus:ring-2 focus:ring-[#247a7a]/20 dark:border-[#303a40] dark:bg-[#12191d] dark:text-[#f3f7f5]"
                 value={globalFilter ?? ""}
                 onChange={(e) => setGlobalFilter(e.target.value)}
               />
@@ -239,7 +239,7 @@ export function RecentAttacksTable({ data, className = "" }: RecentAttacksTableP
               <div className="w-full sm:w-48">
                 <div className="relative">
                   <select
-                    className="w-full py-2.5 px-3 text-sm border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 shadow-sm appearance-none transition-all"
+                    className="w-full appearance-none rounded-lg border border-[#cfd8d6] bg-white px-3 py-2.5 text-sm text-[#1d252c] shadow-sm outline-none transition-all focus:border-[#247a7a] focus:ring-2 focus:ring-[#247a7a]/20 dark:border-[#303a40] dark:bg-[#12191d] dark:text-[#f3f7f5]"
                     value={attackTypeFilter[0] || ""}
                     onChange={(e) => {
                       const value = e.target.value;
@@ -263,7 +263,7 @@ export function RecentAttacksTable({ data, className = "" }: RecentAttacksTableP
               <div className="w-full sm:w-48">
                 <div className="relative">
                   <select
-                    className="w-full py-2.5 px-3 text-sm border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 shadow-sm appearance-none transition-all"
+                    className="w-full appearance-none rounded-lg border border-[#cfd8d6] bg-white px-3 py-2.5 text-sm text-[#1d252c] shadow-sm outline-none transition-all focus:border-[#247a7a] focus:ring-2 focus:ring-[#247a7a]/20 dark:border-[#303a40] dark:bg-[#12191d] dark:text-[#f3f7f5]"
                     value={ipAddressFilter[0] || ""}
                     onChange={(e) => {
                       const value = e.target.value;

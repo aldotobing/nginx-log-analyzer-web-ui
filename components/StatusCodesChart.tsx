@@ -33,11 +33,11 @@ interface StatusCodesChartProps {
 }
 
 const STATUS_CODE_COLORS: Record<string, { base: string; hover: string }> = {
-  "1xx": { base: "#60a5fa", hover: "#3b82f6" }, // blue-400, blue-600
-  "2xx": { base: "#4ade80", hover: "#22c55e" }, // green-400, green-600
-  "3xx": { base: "#fbbf24", hover: "#f59e0b" }, // amber-400, amber-600
-  "4xx": { base: "#f87171", hover: "#ef4444" }, // red-400, red-600
-  "5xx": { base: "#a78bfa", hover: "#8b5cf6" }, // violet-400, violet-600
+  "1xx": { base: "#7e9299", hover: "#60737a" },
+  "2xx": { base: "#247a7a", hover: "#1f595c" },
+  "3xx": { base: "#b8742a", hover: "#8d561b" },
+  "4xx": { base: "#bb4545", hover: "#9f3535" },
+  "5xx": { base: "#6b5ead", hover: "#50468e" },
 };
 
 export function StatusCodesChart({ data, className = "", onFilter, activeFilter, parsedLines }: StatusCodesChartProps) {
@@ -237,11 +237,11 @@ export function StatusCodesChart({ data, className = "", onFilter, activeFilter,
   return (
     <div className={className}>
       <div className="p-6 pb-4 border-b border-gray-200/50 dark:border-gray-700/50">
-        <h2 className="text-xl font-bold text-gray-900 dark:text-white flex items-center space-x-2">
-          <ListChecks className="h-5 w-5 text-green-500" />
+        <h2 className="text-xl font-semibold text-[#172026] dark:text-[#f6faf8] flex items-center space-x-2">
+          <ListChecks className="h-5 w-5 text-[#247a7a] dark:text-[#65c5bd]" />
           <span>Status Code Distribution</span>
         </h2>
-        <p className="text-gray-600 dark:text-gray-400 mt-1">
+        <p className="text-[#68757d] dark:text-[#9eaaaf] mt-1">
           Analysis of {totalRequests.toLocaleString()} server responses.
         </p>
       </div>

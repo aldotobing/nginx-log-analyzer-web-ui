@@ -58,7 +58,8 @@ self.onmessage = (e) => {
   const attackPatterns = {
     "SQL Injection": new RegExp([
       // Basic SQLi indicators
-      "(?:%27|'|--|;|--\\s|/\\*.*?\\*/|#|%23|%2527)",
+      "(?:%27|'|--\\s|/\\*.*?\\*/|%23|%2527)",
+      "(?:;|%3[bB])\\s*(?:SELECT|INSERT|UPDATE|DELETE|DROP|ALTER|CREATE|EXEC|UNION|WAITFOR|SLEEP|SHUTDOWN)\\b",
       // SQL commands and patterns
       "\\b(?:UNION\\s+(?:ALL\\s+)?SELECT|SELECT\\s+.*?\\bFROM|INSERT\\s+INTO|DELETE\\s+FROM|UPDATE\\s+\\w+\\s+SET|DROP\\s+(?:TABLE|DATABASE)|CREATE\\s+(?:TABLE|DATABASE)|ALTER\\s+TABLE)\\b",
       // Logical operators and comparisons (both in query params and general)
@@ -69,7 +70,7 @@ self.onmessage = (e) => {
       "\\b(?:CHAR\\(|CONCAT\\(|GROUP_CONCAT\\()",
       // Common SQLi in parameters
       "[?&][^=]+=(?:%27|'|%2527).*?(?:OR|AND|X?OR|NOT).*?=",
-      "[?&][^=]+=.*?(?:--|#|%23|;)"
+      "[?&][^=]+=.*?(?:--\\s|%23)"
     ].join('|'), 'i'),
 
     "XSS": new RegExp([
@@ -87,7 +88,7 @@ self.onmessage = (e) => {
 
     "Command Injection": new RegExp([
       // More comprehensive command injection patterns
-      "\\b(?:cat|ls|uname|whoami|pwd|rm|touch|wget|curl|scp|rsync|ftp|nc|ncat|nmap|ping|traceroute|telnet|ssh|bash|sh|zsh|dash|powershell|cmd\\.exe|cmd\\/c|\\|\\||&&|;)\\b",
+      "(?:[;&|`$(\\s]|%3[bBcC]|%26%26|%7[cC])\\s*(?:cat|ls|uname|whoami|pwd|rm|touch|wget|curl|scp|rsync|ftp|nc|ncat|nmap|ping|traceroute|telnet|ssh|bash|sh|zsh|dash|powershell|cmd\\.exe|cmd\\/c)\\b",
       "\\$\\s*\\(.*\\)",              // $(command)
       "`.*`",                         // `command`
       "\\|\\|\\s*\\w+",               // || command
@@ -151,7 +152,7 @@ self.onmessage = (e) => {
       if (format === "nginx") {
         // Nginx pattern remains the same
         match = line.match(
-          /^(\S+) - (\S+) \[(.*?)\] "(\S+) ([^"]*) HTTP\/\d+\.\d+" (\d+) (\d+) "([^"]*)" "([^"]*)" "([^"]*)"$/
+          /^(?:\d{4}-\d{2}-\d{2}[T ]\S+\s+)?(\S+) - (\S+) \[([^\]]+)\] "(\S+) ([^"]*?)(?:\s+HTTP\/[\d.]+)?" (\d{3}) (\d+|-) "([^"]*)" "([^"]*)"(?: "([^"]*)")?$/
         );
         if (!match) return null;
 
@@ -168,15 +169,15 @@ self.onmessage = (e) => {
           query: query || '',
           fullPath: fullPath,
           status: match[6],
-          bodyBytesSent: match[7],
+          bodyBytesSent: match[7] === "-" ? "0" : match[7],
           referer: match[8],
           userAgent: match[9],
-          xForwardedFor: match[10],
+          xForwardedFor: match[10] || "-",
         };
       } else if (format === "apache") {
         // Updated Apache pattern to be more flexible
         match = line.match(
-          /^(\S+)\s+\S+\s+(\S+)\s+\[([^\]]+)\]\s+"(\S+)\s+([^\s"]+)(?:\s+HTTP\/[\d.]+)?"\s+(\d{3})\s+(\d+|-)/
+          /^(?:\d{4}-\d{2}-\d{2}[T ]\S+\s+)?(\S+)\s+\S+\s+(\S+)\s+\[([^\]]+)\]\s+"(\S+)\s+([^\s"]+)(?:\s+HTTP\/[\d.]+)?"\s+(\d{3})\s+(\d+|-)/
         );
         if (!match) return null;
 

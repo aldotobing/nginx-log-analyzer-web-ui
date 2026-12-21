@@ -13,7 +13,7 @@ export function DarkModeToggle({
   return (
     <motion.button
       onClick={toggleDarkMode}
-      className="relative p-2 rounded-full bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-gray-200 overflow-hidden"
+      className="relative grid h-10 w-10 place-items-center overflow-hidden rounded-lg border border-[#cfd8d6] bg-white text-[#263238] shadow-sm transition-colors hover:bg-[#eef3f2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#247a7a] focus-visible:ring-offset-2 focus-visible:ring-offset-[#f5f7f7] dark:border-[#303b41] dark:bg-[#121a1f] dark:text-[#e6eeeb] dark:hover:bg-[#1a242a] dark:focus-visible:ring-[#65c5bd] dark:focus-visible:ring-offset-[#0d1114]"
       aria-label={isDarkMode ? "Switch to light mode" : "Switch to dark mode"}
       whileHover={{ scale: 1.05 }}
       whileTap={{ scale: 0.95 }}
@@ -28,22 +28,12 @@ export function DarkModeToggle({
           className="w-5 h-5 flex items-center justify-center"
         >
           {isDarkMode ? (
-            <Sun size={20} className="text-yellow-300" />
+            <Sun size={20} className="text-[#d29243]" />
           ) : (
-            <Moon size={20} className="text-gray-700" />
+            <Moon size={20} className="text-[#1f595c]" />
           )}
         </motion.div>
       </AnimatePresence>
-      
-      {/* Background overlay for smooth transition */}
-      <motion.div
-        className="absolute inset-0 rounded-full bg-gradient-to-br from-blue-400 to-purple-500 dark:from-blue-600 dark:to-purple-700 opacity-0 dark:opacity-0"
-        initial={{ opacity: 0 }}
-        animate={{
-          opacity: isDarkMode ? 0.1 : 0,
-          transition: { duration: 0.6, ease: "easeInOut" }
-        }}
-      />
     </motion.button>
   );
 }

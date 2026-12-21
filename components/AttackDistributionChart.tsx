@@ -26,11 +26,11 @@ interface AttackDistributionChartProps {
 
 const ChartTitle = ({ activeFilter }: { activeFilter?: string | null }) => (
   <div className="p-6 pb-4 border-b border-gray-200/50 dark:border-gray-700/50">
-    <h2 className="text-xl font-bold text-gray-900 dark:text-white flex items-center space-x-2">
-      <ShieldAlert className="h-5 w-5 text-red-500" />
+    <h2 className="text-xl font-semibold text-[#172026] dark:text-[#f6faf8] flex items-center space-x-2">
+      <ShieldAlert className="h-5 w-5 text-[#bb4545] dark:text-[#df6969]" />
       <span>Attack Distribution</span>
     </h2>
-    <p className="text-gray-600 dark:text-gray-400 mt-1">
+    <p className="text-[#68757d] dark:text-[#9eaaaf] mt-1">
       {activeFilter 
         ? `Filtered by: ${activeFilter}` 
         : `Distribution of security threats. Click a point to filter.`}
@@ -139,13 +139,13 @@ export function AttackDistributionChart({
           const value = safeData[type];
           return typeof value === 'number' ? value : Number(value) || 0;
         }),
-        backgroundColor: isDarkMode ? 'rgba(255, 0, 0, 0.2)' : 'rgba(220, 38, 38, 0.15)',
-        borderColor: isDarkMode ? 'rgba(255, 50, 50, 1)' : 'rgba(220, 38, 38, 1)',
+        backgroundColor: isDarkMode ? 'rgba(223, 105, 105, 0.2)' : 'rgba(187, 69, 69, 0.14)',
+        borderColor: isDarkMode ? 'rgba(223, 105, 105, 1)' : 'rgba(187, 69, 69, 1)',
         borderWidth: 3,
-        pointBackgroundColor: isDarkMode ? 'rgba(255, 100, 100, 1)' : 'rgba(220, 38, 38, 1)',
+        pointBackgroundColor: isDarkMode ? 'rgba(223, 105, 105, 1)' : 'rgba(187, 69, 69, 1)',
         pointBorderColor: '#fff',
         pointHoverBackgroundColor: '#fff',
-        pointHoverBorderColor: 'rgba(220, 38, 38, 1)',
+        pointHoverBorderColor: 'rgba(187, 69, 69, 1)',
         pointRadius: 6,
         pointHoverRadius: 8,
       },

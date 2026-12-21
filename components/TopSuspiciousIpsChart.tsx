@@ -59,13 +59,13 @@ export function TopSuspiciousIpsChart({ data, parsedLines, className = "" }: Top
 
   if (!data || Object.keys(data).length === 0) {
     return (
-      <div className={`${className} bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200/50 dark:border-gray-700/50 overflow-hidden`}>
+      <div className={className}>
         <div className="px-6 py-6 pb-4 border-b border-gray-200/50 dark:border-gray-700/50">
-          <h2 className="text-xl font-bold text-gray-900 dark:text-white flex items-center space-x-2">
-            <AlertTriangle className="h-5 w-5 text-yellow-500" />
+          <h2 className="text-xl font-semibold text-[#172026] dark:text-[#f6faf8] flex items-center space-x-2">
+            <AlertTriangle className="h-5 w-5 text-[#b8742a] dark:text-[#d29243]" />
             <span>Top Suspicious IP Addresses</span>
           </h2>
-          <p className="text-gray-600 dark:text-gray-400 mt-1">
+          <p className="text-[#68757d] dark:text-[#9eaaaf] mt-1">
             IP addresses with detected attack attempts
           </p>
         </div>
@@ -129,11 +129,11 @@ export function TopSuspiciousIpsChart({ data, parsedLines, className = "" }: Top
   return (
     <div className={className}>
       <div className="px-6 py-6 pb-4 border-b border-gray-200/50 dark:border-gray-700/50">
-        <h2 className="text-xl font-bold text-gray-900 dark:text-white flex items-center space-x-2">
-          <AlertTriangle className="h-5 w-5 text-yellow-500" />
+        <h2 className="text-xl font-semibold text-[#172026] dark:text-[#f6faf8] flex items-center space-x-2">
+          <AlertTriangle className="h-5 w-5 text-[#b8742a] dark:text-[#d29243]" />
           <span>Top Suspicious IP Addresses</span>
         </h2>
-        <p className="text-gray-600 dark:text-gray-400 mt-1">
+        <p className="text-[#68757d] dark:text-[#9eaaaf] mt-1">
           IP addresses with detected attack attempts
         </p>
       </div>
@@ -149,11 +149,11 @@ export function TopSuspiciousIpsChart({ data, parsedLines, className = "" }: Top
                 <motion.div
                   key={ip}
                   variants={itemVariants}
-                  className="p-5 rounded-xl border border-gray-200 dark:border-gray-700/50 hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-all duration-200 shadow-sm hover:shadow-md"
+                  className="rounded-lg border border-[#d8e0de] p-5 shadow-sm transition-colors hover:bg-[#f8faf9] dark:border-[#2b363c] dark:hover:bg-[#11191d]"
                 >
                   <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-4">
                     <div className="flex items-center space-x-4">
-                      <div className="flex-shrink-0 w-10 h-10 rounded-full bg-gradient-to-br from-yellow-400 to-orange-500 flex items-center justify-center text-white font-bold">
+                      <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg bg-[#b8742a] font-bold text-white">
                         {index + 1}
                       </div>
                       <div>
@@ -178,7 +178,7 @@ export function TopSuspiciousIpsChart({ data, parsedLines, className = "" }: Top
                       </div>
                     </div>
                     <div 
-                      className="bg-gradient-to-r from-red-500 to-orange-500 px-4 py-2 rounded-lg flex items-center self-start shadow cursor-pointer"
+                      className="flex cursor-pointer items-center self-start rounded-lg bg-[#bb4545] px-4 py-2 shadow-sm"
                       onClick={() => handleAttackCountClick(ip)}
                     >
                       <AlertTriangle className="h-5 w-5 text-white mr-2" />

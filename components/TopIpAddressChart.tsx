@@ -203,22 +203,22 @@ export function TopIpAddressesChart({ data, suspiciousIps = {}, className = "", 
         data: sortedData.map(([, count]) => count),
         backgroundColor: sortedData.map(([ip]) => 
           activeFilter === ip 
-            ? (suspiciousIps[ip] ? 'rgba(220, 38, 38, 1)' : 'rgba(37, 99, 235, 1)')
+            ? (suspiciousIps[ip] ? 'rgba(187, 69, 69, 1)' : 'rgba(36, 122, 122, 1)')
             : (suspiciousIps[ip] 
-              ? (isDarkMode ? 'rgba(239, 68, 68, 0.5)' : 'rgba(239, 68, 68, 0.7)') 
-              : (isDarkMode ? 'rgba(59, 130, 246, 0.5)' : 'rgba(59, 130, 246, 0.7)'))
+              ? (isDarkMode ? 'rgba(223, 105, 105, 0.55)' : 'rgba(187, 69, 69, 0.72)') 
+              : (isDarkMode ? 'rgba(101, 197, 189, 0.52)' : 'rgba(36, 122, 122, 0.72)'))
         ),
         borderColor: sortedData.map(([ip]) => 
           suspiciousIps[ip] 
-            ? 'rgba(239, 68, 68, 1)' 
-            : 'rgba(59, 130, 246, 1)'
+            ? 'rgba(187, 69, 69, 1)' 
+            : 'rgba(36, 122, 122, 1)'
         ),
         borderWidth: 2,
         borderRadius: 6,
         hoverBackgroundColor: sortedData.map(([ip]) => 
           suspiciousIps[ip] 
-            ? 'rgba(239, 68, 68, 1)' 
-            : 'rgba(59, 130, 246, 1)'
+            ? 'rgba(187, 69, 69, 1)' 
+            : 'rgba(36, 122, 122, 1)'
         ),
       },
     ],
@@ -309,11 +309,11 @@ export function TopIpAddressesChart({ data, suspiciousIps = {}, className = "", 
   return (
     <div className={className}>
       <div className="p-6 pb-4 border-b border-gray-200/50 dark:border-gray-700/50">
-        <h2 className="text-xl font-bold text-gray-900 dark:text-white flex items-center space-x-2">
-          <MapPin className="h-5 w-5 text-blue-500" />
+        <h2 className="text-xl font-semibold text-[#172026] dark:text-[#f6faf8] flex items-center space-x-2">
+          <MapPin className="h-5 w-5 text-[#247a7a] dark:text-[#65c5bd]" />
           <span>Top IP Addresses</span>
         </h2>
-        <p className="text-gray-600 dark:text-gray-400 mt-1">
+        <p className="text-[#68757d] dark:text-[#9eaaaf] mt-1">
           Top IP addresses by request volume. Click to filter.
         </p>
       </div>
@@ -324,8 +324,8 @@ export function TopIpAddressesChart({ data, suspiciousIps = {}, className = "", 
         </div>
 
         <div className="flex items-center justify-end gap-4 text-sm">
-          <div className="flex items-center"><div className="w-4 h-4 bg-blue-500 rounded mr-2"></div><span className="text-gray-600 dark:text-gray-400">Normal IP</span></div>
-          <div className="flex items-center"><div className="w-4 h-4 bg-red-500 rounded mr-2"></div><span className="text-gray-600 dark:text-gray-400">Suspicious IP</span></div>
+          <div className="flex items-center"><div className="w-4 h-4 rounded mr-2 bg-[#247a7a]"></div><span className="text-[#68757d] dark:text-[#9eaaaf]">Normal IP</span></div>
+          <div className="flex items-center"><div className="w-4 h-4 rounded mr-2 bg-[#bb4545]"></div><span className="text-[#68757d] dark:text-[#9eaaaf]">Suspicious IP</span></div>
         </div>
       </div>
     </div>

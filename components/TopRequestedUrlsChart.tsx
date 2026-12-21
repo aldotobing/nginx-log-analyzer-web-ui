@@ -54,11 +54,11 @@ export function TopRequestedUrlsChart({ data, className = "" }: TopRequestedUrls
         {
           label: "Requests",
           data: sortedData.map(([, count]) => count),
-          backgroundColor: isDarkMode ? 'rgba(34, 197, 94, 0.5)' : 'rgba(34, 197, 94, 0.7)',
-          borderColor: 'rgba(34, 197, 94, 1)',
+          backgroundColor: isDarkMode ? 'rgba(101, 197, 189, 0.52)' : 'rgba(36, 122, 122, 0.72)',
+          borderColor: 'rgba(36, 122, 122, 1)',
           borderWidth: 2,
           borderRadius: 6,
-          hoverBackgroundColor: 'rgba(34, 197, 94, 1)',
+          hoverBackgroundColor: 'rgba(31, 89, 92, 1)',
         },
       ],
     };
@@ -133,11 +133,11 @@ export function TopRequestedUrlsChart({ data, className = "" }: TopRequestedUrls
   return (
     <div className={className}>
       <div className="p-6 pb-4 border-b border-gray-200/50 dark:border-gray-700/50">
-        <h2 className="text-xl font-bold text-gray-900 dark:text-white flex items-center space-x-2">
-          <Link className="h-5 w-5 text-green-500" />
+        <h2 className="text-xl font-semibold text-[#172026] dark:text-[#f6faf8] flex items-center space-x-2">
+          <Link className="h-5 w-5 text-[#247a7a] dark:text-[#65c5bd]" />
           <span>Top Requested URLs</span>
         </h2>
-        <p className="text-gray-600 dark:text-gray-400 mt-1">
+        <p className="text-[#68757d] dark:text-[#9eaaaf] mt-1">
           Most frequently accessed URLs.
         </p>
       </div>

@@ -153,29 +153,29 @@ export default function TrafficOverTimeChart({
       {
         label: `Traffic Volume (${timeFrame === "hourly" ? "Hourly" : "6-Hour Periods"})`,
         data: processedData.dataPoints,
-        borderColor: "rgb(59, 130, 246)",
+        borderColor: "rgb(36, 122, 122)",
         backgroundColor: isMounted
           ? (context: any) => {
               const chart = context.chart;
               const { ctx, chartArea } = chart;
-              if (!chartArea) return "rgba(59, 130, 246, 0.1)";
+              if (!chartArea) return "rgba(36, 122, 122, 0.1)";
               
               const gradient = ctx.createLinearGradient(0, chartArea.bottom, 0, chartArea.top);
-              gradient.addColorStop(0, "rgba(59, 130, 246, 0.05)");
-              gradient.addColorStop(0.5, "rgba(59, 130, 246, 0.15)");
-              gradient.addColorStop(1, "rgba(59, 130, 246, 0.3)");
+              gradient.addColorStop(0, "rgba(36, 122, 122, 0.04)");
+              gradient.addColorStop(0.5, "rgba(36, 122, 122, 0.12)");
+              gradient.addColorStop(1, "rgba(36, 122, 122, 0.24)");
               return gradient;
             }
-          : "rgba(59, 130, 246, 0.1)",
+          : "rgba(36, 122, 122, 0.1)",
         tension: 0.4,
         fill: true,
         pointRadius: 4,
         pointHoverRadius: 8,
-        pointBackgroundColor: "rgb(59, 130, 246)",
+        pointBackgroundColor: "rgb(36, 122, 122)",
         pointBorderColor: "#ffffff",
         pointBorderWidth: 2,
         borderWidth: 3,
-        pointHoverBackgroundColor: "rgb(37, 99, 235)",
+        pointHoverBackgroundColor: "rgb(31, 89, 92)",
         pointHoverBorderColor: "#ffffff",
         pointHoverBorderWidth: 2,
       },
@@ -195,7 +195,7 @@ export default function TrafficOverTimeChart({
         backgroundColor: "rgba(17, 24, 39, 0.95)",
         titleColor: "#F9FAFB",
         bodyColor: "#F9FAFB",
-        borderColor: "rgba(59, 130, 246, 0.5)",
+        borderColor: "rgba(36, 122, 122, 0.5)",
         borderWidth: 1,
         padding: 12,
         cornerRadius: 8,
@@ -317,11 +317,11 @@ export default function TrafficOverTimeChart({
           mass: 1.2,
           duration: 0.8 
         }}
-        className={`bg-white/60 dark:bg-gray-800/60 backdrop-blur-sm rounded-2xl border border-gray-200 dark:border-gray-700/50 p-8 ${className}`}
+        className={`rounded-lg border border-[#d8e0de] bg-[#fbfcfb] p-8 dark:border-[#2b363c] dark:bg-[#11191d] ${className}`}
       >
         <div className="text-center">
           <motion.div 
-            className="w-16 h-16 mx-auto mb-4 bg-gray-100 dark:bg-gray-700 rounded-full flex items-center justify-center"
+            className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-lg border border-[#d8e0de] bg-[#f8faf9] dark:border-[#2b363c] dark:bg-[#11191d]"
             initial={{ opacity: 0, scale: 0.5, rotate: -25, rotateX: -20 }}
             animate={{ opacity: 1, scale: 1, rotate: 0, rotateX: 0 }}
             transition={{ 
@@ -335,7 +335,7 @@ export default function TrafficOverTimeChart({
             <BarChart3 className="h-8 w-8 text-gray-400" />
           </motion.div>
           <motion.h3
-            className="text-lg font-semibold text-gray-900 dark:text-white mb-2"
+            className="mb-2 text-lg font-semibold text-[#1d252c] dark:text-[#f3f7f5]"
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ 
@@ -348,7 +348,7 @@ export default function TrafficOverTimeChart({
             No Traffic Data
           </motion.h3>
           <motion.p
-            className="text-gray-600 dark:text-gray-400"
+            className="text-[#68757d] dark:text-[#9eaaaf]"
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ 
@@ -376,7 +376,7 @@ export default function TrafficOverTimeChart({
         mass: 1.2,
         duration: 0.8 
       }}
-      className={`bg-white/60 dark:bg-gray-800/60 backdrop-blur-sm rounded-2xl ${className}`}
+      className={className}
     >
       <motion.div
         variants={{
@@ -412,11 +412,11 @@ export default function TrafficOverTimeChart({
             }
           }}
         >
-          <h2 className="text-xl font-bold text-gray-900 dark:text-white flex items-center space-x-2">
-            <BarChart3 className="h-5 w-5 text-blue-500" />
+          <h2 className="text-xl font-semibold text-[#172026] dark:text-[#f6faf8] flex items-center space-x-2">
+            <BarChart3 className="h-5 w-5 text-[#247a7a] dark:text-[#65c5bd]" />
             <span>Traffic Timeline Analysis</span>
           </h2>
-          <p className="text-gray-600 dark:text-gray-400 mt-1">
+          <p className="text-[#68757d] dark:text-[#9eaaaf] mt-1">
             {timeFrame === "hourly" 
               ? "Hourly request distribution patterns" 
               : "Traffic volume across 6-hour time periods"}
@@ -442,8 +442,8 @@ export default function TrafficOverTimeChart({
               }
             }}
           >
-            <Calendar className="h-4 w-4 text-gray-500" />
-            <span className="text-sm font-medium text-gray-700 dark:text-gray-300">
+            <Calendar className="h-4 w-4 text-[#68757d] dark:text-[#9eaaaf]" />
+            <span className="text-sm font-medium text-[#53616a] dark:text-[#b7c3c8]">
               Hourly
             </span>
             <button
@@ -451,8 +451,8 @@ export default function TrafficOverTimeChart({
               disabled={isLoading}
               className={`relative inline-flex h-6 w-11 items-center rounded-full transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 ${
                 timeFrame === "hourly" 
-                  ? "bg-blue-500" 
-                  : "bg-gray-300 dark:bg-gray-600"
+                  ? "bg-[#247a7a] dark:bg-[#65c5bd]" 
+                  : "bg-[#cfd8d6] dark:bg-[#303a40]"
               } ${isLoading ? "opacity-50 cursor-not-allowed" : "cursor-pointer"}`}
             >
               <motion.span
@@ -463,7 +463,7 @@ export default function TrafficOverTimeChart({
                 transition={{ type: "spring", stiffness: 500, damping: 30 }}
               />
             </button>
-            <span className="text-sm font-medium text-gray-700 dark:text-gray-300">
+            <span className="text-sm font-medium text-[#53616a] dark:text-[#b7c3c8]">
               Intervals
             </span>
           </motion.div>

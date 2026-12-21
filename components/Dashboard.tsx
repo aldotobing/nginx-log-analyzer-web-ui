@@ -1,7 +1,7 @@
 // components/Dashboard.tsx
 import React, { useMemo, useState, useCallback, memo } from "react";
 import { motion } from "framer-motion";
-import { AlertTriangle, Activity, XCircle } from "lucide-react";
+import { Activity, Filter, XCircle } from "lucide-react";
 import { RequestStats } from "./RequestStats";
 import { HttpMethodsChart } from "./HttpMethodsChart";
 import { StatusCodesChart } from "./StatusCodesChart";
@@ -130,38 +130,52 @@ export function Dashboard({ stats: initialLogData = null, parsedLines = [] }: Da
   const itemVariants = { hidden: { opacity: 0, y: 20 }, visible: { opacity: 1, y: 0 } };
 
   return (
-    <div className="space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div>
-            <h2 className="text-2xl md:text-3xl font-bold text-gray-900 dark:text-white">
-              Log Analytics Dashboard
-            </h2>
-            <p className="text-gray-600 dark:text-gray-400 mt-1">
-              Comprehensive analysis of your server logs
-            </p>
-          </div>
+    <div className="space-y-5">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p className="eyebrow">Analytics workspace</p>
+          <h2 className="mt-2 text-2xl font-semibold text-[#172026] dark:text-[#f6faf8]">
+            Request intelligence
+          </h2>
+          <p className="mt-1 text-sm text-[#68757d] dark:text-[#9eaaaf]">
+            Traffic, response health, referrers, and detected security events.
+          </p>
         </div>
+      </div>
 
       {Object.keys(filters).length > 0 && (
-        <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} className="p-4 bg-blue-50 dark:bg-blue-900/20 rounded-lg flex items-center justify-between">
-          <div className="flex items-center gap-4">
-              <span className="font-semibold">Filters Active:</span>
-              <div className="flex gap-2 flex-wrap">
-                {Object.entries(filters).map(([key, value]) => (
-                  <span key={key} className="px-2 py-1 bg-blue-100 dark:bg-blue-900/50 text-blue-800 dark:text-blue-200 text-xs font-medium rounded-full">
-                    {key}: {value}
-                  </span>
-                ))}
-              </div>
+        <motion.div
+          initial={{ opacity: 0, y: -8 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="ops-panel flex items-center justify-between gap-4 p-3"
+        >
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-[#e9f2f1] text-[#1f595c] dark:bg-[#162629] dark:text-[#65c5bd]">
+              <Filter className="h-4 w-4" />
+            </div>
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <span className="text-sm font-semibold text-[#263238] dark:text-[#e6eeeb]">
+                Filters
+              </span>
+              {Object.entries(filters).map(([key, value]) => (
+                <span key={key} className="status-pill">
+                  {key}: {value}
+                </span>
+              ))}
+            </div>
           </div>
-          <button onClick={clearFilters} className="p-1 text-blue-600 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-800/50 rounded-full">
+          <button
+            onClick={clearFilters}
+            className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-[#68757d] transition-colors hover:bg-[#eef3f2] hover:text-[#1d252c] dark:text-[#9eaaaf] dark:hover:bg-[#172126] dark:hover:text-[#f3f7f5]"
+            aria-label="Clear filters"
+          >
             <XCircle className="w-5 h-5" />
           </button>
         </motion.div>
       )}
 
       <motion.div
-        className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-6"
+        className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-12"
         variants={containerVariants}
         initial="hidden"
         animate="visible"
@@ -173,16 +187,18 @@ export function Dashboard({ stats: initialLogData = null, parsedLines = [] }: Da
             <MemoizedTrafficOverTimeChart 
               data={trafficOverTime || []} 
               key={JSON.stringify(filters)} // Force re-render when filters change
+              className="analytics-panel"
             />
         </motion.div>
         <motion.div className="md:col-span-1 lg:col-span-6" variants={itemVariants}>
-            <HttpMethodsChart data={httpMethods || {}} parsedLines={parsedLines} onFilter={handleSetFilter} activeFilter={filters?.method} />
+            <HttpMethodsChart className="analytics-panel" data={httpMethods || {}} parsedLines={parsedLines} onFilter={handleSetFilter} activeFilter={filters?.method} />
         </motion.div>
         <motion.div className="md:col-span-1 lg:col-span-6" variants={itemVariants}>
-            <StatusCodesChart data={statusCodes || {}} parsedLines={parsedLines} onFilter={handleSetFilter} activeFilter={filters?.status} />
+            <StatusCodesChart className="analytics-panel" data={statusCodes || {}} parsedLines={parsedLines} onFilter={handleSetFilter} activeFilter={filters?.status} />
         </motion.div>
         <motion.div className="md:col-span-1 lg:col-span-6" variants={itemVariants}>
             <AttackDistributionChart 
+              className="analytics-panel"
               data={attackDistribution || {}} 
               allAttackTypes={allAttackTypes}
               onFilter={handleSetFilter} 
@@ -190,19 +206,19 @@ export function Dashboard({ stats: initialLogData = null, parsedLines = [] }: Da
             />
         </motion.div>
         <motion.div className="md:col-span-1 lg:col-span-6" variants={itemVariants}>
-            <TopIpAddressesChart data={topIp || {}} suspiciousIps={suspiciousIps || {}} onFilter={handleSetFilter} activeFilter={filters?.ipAddress} />
+            <TopIpAddressesChart className="analytics-panel" data={topIp || {}} suspiciousIps={suspiciousIps || {}} onFilter={handleSetFilter} activeFilter={filters?.ipAddress} />
         </motion.div>
         <motion.div className="md:col-span-1 lg:col-span-6" variants={itemVariants}>
-            <TopRequestedUrlsChart data={topRequestedUrls || {}} />
+            <TopRequestedUrlsChart className="analytics-panel" data={topRequestedUrls || {}} />
         </motion.div>
         <motion.div className="md:col-span-1 lg:col-span-6" variants={itemVariants}>
-            <TopReferringUrlsChart data={topReferrers || {}} />
+            <TopReferringUrlsChart className="analytics-panel" data={topReferrers || {}} />
         </motion.div>
         <motion.div className="lg:col-span-12" variants={itemVariants}>
-            <TopSuspiciousIpsChart data={suspiciousIps || {}} parsedLines={parsedLines} />
+            <TopSuspiciousIpsChart className="analytics-panel" data={suspiciousIps || {}} parsedLines={parsedLines} />
         </motion.div>
         <motion.div className="lg:col-span-12" variants={itemVariants}>
-            <RecentAttacksTable data={recentAttacks || []} />
+            <RecentAttacksTable className="analytics-panel" data={recentAttacks || []} />
         </motion.div>
       </motion.div>
     </div>

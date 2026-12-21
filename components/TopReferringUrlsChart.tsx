@@ -53,11 +53,11 @@ export function TopReferringUrlsChart({ data, className = "" }: TopReferringUrls
       {
         label: "Requests",
         data: sortedData.map(([, count]) => count),
-        backgroundColor: isDarkMode ? 'rgba(236, 72, 153, 0.5)' : 'rgba(236, 72, 153, 0.7)',
-        borderColor: 'rgba(236, 72, 153, 1)',
+        backgroundColor: isDarkMode ? 'rgba(147, 136, 212, 0.52)' : 'rgba(107, 94, 173, 0.72)',
+        borderColor: 'rgba(107, 94, 173, 1)',
         borderWidth: 2,
         borderRadius: 6,
-        hoverBackgroundColor: 'rgba(236, 72, 153, 1)',
+        hoverBackgroundColor: 'rgba(80, 70, 142, 1)',
       },
     ],
   }), [sortedData, isDarkMode]);
@@ -132,11 +132,11 @@ export function TopReferringUrlsChart({ data, className = "" }: TopReferringUrls
   return (
     <div className={className}>
       <div className="p-6 pb-4 border-b border-gray-200/50 dark:border-gray-700/50">
-        <h2 className="text-xl font-bold text-gray-900 dark:text-white flex items-center space-x-2">
-          <Share2 className="h-5 w-5 text-pink-500" />
+        <h2 className="text-xl font-semibold text-[#172026] dark:text-[#f6faf8] flex items-center space-x-2">
+          <Share2 className="h-5 w-5 text-[#6b5ead] dark:text-[#9388d4]" />
           <span>Top Referring URLs</span>
         </h2>
-        <p className="text-gray-600 dark:text-gray-400 mt-1">
+        <p className="text-[#68757d] dark:text-[#9eaaaf] mt-1">
           Top sources driving traffic to your site.
         </p>
       </div>

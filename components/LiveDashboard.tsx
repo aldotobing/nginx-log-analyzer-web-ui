@@ -425,20 +425,20 @@ export function LiveDashboard({ wsUrl: initialWsUrl }: { wsUrl: string }) {
   }, [connectWebSocket, wsUrl]);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       {/* Connection Status Header */}
-      <div className="bg-white/80 dark:bg-gray-800/80 backdrop-blur-xl rounded-2xl border border-gray-200/50 dark:border-gray-700/50 shadow-sm p-4">
+      <div className="ops-panel p-4">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           {/* Connection Status Card */}
           <div className="flex items-center space-x-3">
             <div className={`w-3 h-3 rounded-full ${
-              connectionStatus === 'connected' ? 'bg-green-500 animate-pulse' : 
-              connectionStatus === 'connecting' ? 'bg-yellow-500' : 
-              connectionStatus === 'reconnecting' ? 'bg-orange-500 animate-pulse' : 
-              'bg-red-500'
+              connectionStatus === 'connected' ? 'bg-[#247a7a] dark:bg-[#65c5bd] animate-pulse' : 
+              connectionStatus === 'connecting' ? 'bg-[#b8742a]' : 
+              connectionStatus === 'reconnecting' ? 'bg-[#b8742a] animate-pulse' : 
+              'bg-[#bb4545]'
             }`}></div>
             <div className="min-w-0">
-              <div className="text-base font-semibold text-gray-900 dark:text-white truncate">
+              <div className="text-base font-semibold text-[#1d252c] dark:text-[#f3f7f5] truncate">
                 {connectionStatus === 'connected' ? 'Live Connection' : 
                  connectionStatus === 'connecting' ? 'Connecting...' : 
                  connectionStatus === 'reconnecting' ? 'Reconnecting...' : 
@@ -447,17 +447,17 @@ export function LiveDashboard({ wsUrl: initialWsUrl }: { wsUrl: string }) {
               {wsUrl && (
                 <div className="flex items-center space-x-2 mt-1">
                   {showWsUrl ? (
-                    <div className="text-sm text-gray-500 dark:text-gray-400 font-mono truncate" title={wsUrl}>
+                    <div className="text-sm text-[#68757d] dark:text-[#9eaaaf] font-mono truncate" title={wsUrl}>
                       {wsUrl}
                     </div>
                   ) : (
-                    <div className="text-sm text-gray-500 dark:text-gray-400 font-mono truncate">
-                      ••••••••••••••••••••••
+                    <div className="text-sm text-[#68757d] dark:text-[#9eaaaf] font-mono truncate">
+                      endpoint hidden
                     </div>
                   )}
                   <button 
                     onClick={() => setShowWsUrl(!showWsUrl)}
-                    className="text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300 focus:outline-none"
+                    className="text-[#77848b] hover:text-[#1d252c] dark:text-[#87949b] dark:hover:text-[#f3f7f5] focus:outline-none"
                     aria-label={showWsUrl ? "Hide URL" : "Show URL"}
                   >
                     {showWsUrl ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
@@ -465,7 +465,7 @@ export function LiveDashboard({ wsUrl: initialWsUrl }: { wsUrl: string }) {
                 </div>
               )}
               {connectionStatus === 'reconnecting' && (
-                <div className="text-sm text-orange-500 dark:text-orange-400 mt-1">
+                <div className="text-sm text-[#b8742a] dark:text-[#d29243] mt-1">
                   Attempt {reconnectAttempts + 1}/{MAX_RECONNECT_ATTEMPTS}
                 </div>
               )}
@@ -481,7 +481,7 @@ export function LiveDashboard({ wsUrl: initialWsUrl }: { wsUrl: string }) {
                     wsRef.current.close(1000, 'User disconnected');
                   }
                 }}
-                className="px-3 py-1.5 bg-red-500 hover:bg-red-600 text-white text-sm rounded-lg transition-colors duration-200 font-medium"
+                className="h-9 rounded-lg bg-[#bb4545] px-3 text-sm font-semibold text-white transition-colors hover:bg-[#9f3535]"
               >
                 Disconnect
               </button>
@@ -491,23 +491,23 @@ export function LiveDashboard({ wsUrl: initialWsUrl }: { wsUrl: string }) {
                   setWsUrl(newWsUrl);
                   connectWebSocket(newWsUrl);
                 }}
-                className="px-3 py-1.5 bg-blue-500 hover:bg-blue-600 text-white text-sm rounded-lg transition-colors duration-200 font-medium"
+                className="h-9 rounded-lg bg-[#1f595c] px-3 text-sm font-semibold text-white transition-colors hover:bg-[#17484b] dark:bg-[#2f9993] dark:text-[#071012] dark:hover:bg-[#65c5bd]"
               >
                 Connect
               </button>
             )}
             
             {/* Clock Card */}
-            <div className="bg-gray-100/50 dark:bg-gray-700/50 rounded-xl px-3 py-2 min-w-[180px]">
+            <div className="min-w-[180px] rounded-lg border border-[#d8e0de] bg-[#f8faf9] px-3 py-2 dark:border-[#2b363c] dark:bg-[#11191d]">
               <div className="text-center">
-                <div className="text-xs text-gray-500 dark:text-gray-400 font-medium tracking-wide">
+                <div className="text-xs text-[#68757d] dark:text-[#9eaaaf] font-medium">
                   {currentTime.toLocaleDateString(undefined, {
                     weekday: 'short',
                     month: 'short',
                     day: 'numeric'
                   })}
                 </div>
-                <div className="text-lg font-bold text-gray-900 dark:text-white tracking-tight">
+                <div className="text-lg font-bold text-[#1d252c] dark:text-[#f3f7f5]">
                   {currentTime.toLocaleTimeString([], {
                     hour: '2-digit',
                     minute: '2-digit',
@@ -527,20 +527,20 @@ export function LiveDashboard({ wsUrl: initialWsUrl }: { wsUrl: string }) {
               value={newWsUrl}
               onChange={(e) => setNewWsUrl(e.target.value)}
               placeholder="Enter WebSocket URL"
-              className="flex-1 px-3 py-1.5 text-sm border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 dark:bg-gray-700 dark:text-white"
+              className="flex-1 rounded-lg border border-[#cfd8d6] bg-white px-3 py-2 text-sm text-[#1d252c] outline-none focus:border-[#247a7a] focus:ring-2 focus:ring-[#247a7a]/20 dark:border-[#303a40] dark:bg-[#12191d] dark:text-[#f3f7f5]"
             />
           </div>
         )}
       </div>
 
       {error && (
-        <div className="bg-red-50 border-l-4 border-red-500 p-4">
+        <div className="rounded-lg border border-[#f0c7c7] bg-[#fff6f6] p-4 dark:border-[#5a2b2f] dark:bg-[#211316]">
           <div className="flex">
             <div className="flex-shrink-0">
-              <XCircle className="h-5 w-5 text-red-500" />
+              <XCircle className="h-5 w-5 text-[#bb4545] dark:text-[#df6969]" />
             </div>
             <div className="ml-3">
-              <div className="text-sm text-red-700 whitespace-pre-line">{error}</div>
+              <div className="text-sm text-[#9b4548] whitespace-pre-line dark:text-[#e69a9a]">{error}</div>
             </div>
           </div>
         </div>
@@ -549,9 +549,9 @@ export function LiveDashboard({ wsUrl: initialWsUrl }: { wsUrl: string }) {
       {logData && parsedLines.length > 0 ? (
         <Dashboard stats={logData} parsedLines={parsedLines} />
       ) : (
-        <div className="flex items-center justify-center h-64 bg-gray-50 dark:bg-gray-800/50 rounded-xl">
+        <div className="ops-panel flex h-64 items-center justify-center">
           <div className="text-center">
-            <p className="text-gray-500 dark:text-gray-400">Waiting for log data...</p>
+            <p className="text-[#68757d] dark:text-[#9eaaaf]">Waiting for log data...</p>
           </div>
         </div>
       )}

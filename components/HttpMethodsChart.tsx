@@ -31,16 +31,16 @@ const HTTP_METHOD_DESCRIPTIONS: Readonly<Record<string, string>> = {
 const HTTP_METHOD_COLORS: Readonly<
   Record<string, { base: string; hover: string }>
 > = {
-  GET: { base: "#0ea5e9", hover: "#0284c7" }, // sky-500, sky-600
-  POST: { base: "#22c55e", hover: "#16a34a" }, // green-500, green-600
-  PUT: { base: "#f97316", hover: "#ea580c" }, // orange-500, orange-600
-  DELETE: { base: "#ef4444", hover: "#dc2626" }, // red-500, red-600
-  PATCH: { base: "#a855f7", hover: "#9333ea" }, // purple-500, purple-600
-  OPTIONS: { base: "#64748b", hover: "#475569" }, // slate-500, slate-600
-  HEAD: { base: "#ec4899", hover: "#db2777" }, // pink-500, pink-600
-  TRACE: { base: "#8b5cf6", hover: "#7c3aed" }, // violet-500, violet-600
-  CONNECT: { base: "#14b8a6", hover: "#0d9488" }, // teal-500, teal-600
-  MALFORMED: { base: "#f43f5e", hover: "#e11d48" }, // rose-500, rose-600
+  GET: { base: "#247a7a", hover: "#1f595c" },
+  POST: { base: "#4f7b45", hover: "#3f6338" },
+  PUT: { base: "#b8742a", hover: "#8d561b" },
+  DELETE: { base: "#bb4545", hover: "#9f3535" },
+  PATCH: { base: "#6b5ead", hover: "#50468e" },
+  OPTIONS: { base: "#68757d", hover: "#4e5c64" },
+  HEAD: { base: "#a85e78", hover: "#844760" },
+  TRACE: { base: "#9388d4", hover: "#7567bd" },
+  CONNECT: { base: "#2f9993", hover: "#247a7a" },
+  MALFORMED: { base: "#bb4545", hover: "#9f3535" },
 };
 
 interface HttpMethodsChartProps {
@@ -232,11 +232,11 @@ export function HttpMethodsChart({ data, className = "", onFilter, activeFilter,
   return (
     <div className={`${className} rounded-xl overflow-hidden`}>
       <div className="p-6 pb-4 border-b border-gray-100 dark:border-gray-700/50">
-        <h2 className="text-xl font-bold text-gray-900 dark:text-gray-100 flex items-center space-x-2">
-          <PieChart className="h-5 w-5 text-blue-500" />
+        <h2 className="text-xl font-semibold text-[#172026] dark:text-[#f6faf8] flex items-center space-x-2">
+          <PieChart className="h-5 w-5 text-[#247a7a] dark:text-[#65c5bd]" />
           <span>HTTP Methods Distribution</span>
         </h2>
-        <p className="text-gray-600 dark:text-gray-300/80 mt-1 text-sm">
+        <p className="text-[#68757d] dark:text-[#9eaaaf] mt-1 text-sm">
           Breakdown of {total.toLocaleString()} requests. Click to filter.
         </p>
       </div>
