@@ -59,10 +59,10 @@ function detectLogFormat(content: string): DetectedFormat | null {
   if (nginxMatches === 0 && apacheMatches === 0) return null;
 
   if (nginxMatches > 0 && nginxMatches >= apacheMatches) {
-    return { format: "nginx", label: "Nginx access log" };
+    return { format: "nginx", label: "HTTP access log" };
   }
 
-  return { format: "apache", label: "Apache access log" };
+  return { format: "apache", label: "HTTP access log" };
 }
 
 export function LogUploader({ onLogParsed }: LogUploaderProps) {
@@ -185,7 +185,7 @@ export function LogUploader({ onLogParsed }: LogUploaderProps) {
           const detected = detectLogFormat(content);
           if (!detected) {
             setErrorMessage(
-              "This file does not look like a valid Nginx or Apache access log."
+              "This file does not look like a supported HTTP access log."
             );
             setIsProcessing(false);
             setStage("idle");
@@ -259,7 +259,7 @@ export function LogUploader({ onLogParsed }: LogUploaderProps) {
       const detected = detectLogFormat(content);
       if (!detected) {
         throw new Error(
-          "Could not identify a valid Nginx or Apache access log at this URL."
+          "Could not identify a supported HTTP access log at this URL."
         );
       }
 
@@ -351,7 +351,7 @@ export function LogUploader({ onLogParsed }: LogUploaderProps) {
                   : "Drop a log file or browse"}
               </p>
               <p className="mt-1 text-xs app-muted">
-                .log or .txt · Nginx / Apache access logs
+                .log or .txt · HTTP access logs
               </p>
             </>
           )}

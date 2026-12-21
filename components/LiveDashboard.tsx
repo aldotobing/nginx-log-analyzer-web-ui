@@ -408,7 +408,7 @@ export function LiveDashboard({ wsUrl: initialWsUrl }: LiveDashboardProps) {
               type="text"
               value={inputUrl}
               onChange={(event) => setInputUrl(event.target.value)}
-              placeholder="ws://localhost:8080"
+              placeholder="ws://localhost:1234"
               className="input flex-1 font-mono"
             />
             <button
@@ -446,7 +446,7 @@ export function LiveDashboard({ wsUrl: initialWsUrl }: LiveDashboardProps) {
                 : "No log lines received."}
             </p>
             <p className="mt-1 text-xs leading-5 app-muted">
-              The stream should send one Nginx access-log line per WebSocket
+              The stream should send one HTTP access-log line per WebSocket
               message.
             </p>
           </div>

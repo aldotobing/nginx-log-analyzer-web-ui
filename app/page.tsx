@@ -109,7 +109,7 @@ export default function Home() {
                 HTTP Log Analyzer
               </p>
               <p className="hidden text-xs app-muted sm:block">
-                Nginx / Apache access logs
+                HTTP access log analysis
               </p>
             </div>
           </div>
@@ -163,11 +163,11 @@ export default function Home() {
             <div>
               <p className="eyebrow">Workspace</p>
               <h1 className="mt-1 text-2xl font-semibold tracking-tight">
-                Analyze access logs
+                Analyze HTTP access logs
               </h1>
               <p className="mt-2 max-w-2xl text-sm leading-6 app-muted">
-                Upload an Nginx or Apache log, or connect to a live WebSocket
-                stream. Parsing runs in your browser.
+                Upload a log file, fetch one from a URL, or connect to a live
+                WebSocket stream. Parsing runs entirely in your browser.
               </p>
             </div>
 
@@ -181,8 +181,7 @@ export default function Home() {
                     <div>
                       <h2 className="text-base font-semibold">File or URL</h2>
                       <p className="mt-0.5 text-xs leading-5 app-muted">
-                        Drop an Nginx or Apache access log, or fetch one from a
-                        URL.
+                        Drop an HTTP access log, or fetch one from a URL.
                       </p>
                     </div>
                   </div>
@@ -232,7 +231,7 @@ export default function Home() {
                           setWsUrl(event.target.value);
                           if (intakeError) setIntakeError(null);
                         }}
-                        placeholder="ws://localhost:8080"
+                        placeholder="ws://localhost:1234"
                         className="input mt-1.5 font-mono"
                       />
                     </div>
@@ -245,7 +244,7 @@ export default function Home() {
                       Connect live stream
                     </button>
                     <p className="text-xs leading-5 app-muted">
-                      Use a streamer that emits one Nginx access-log line per
+                      Use a streamer that emits one HTTP access-log line per
                       WebSocket message.
                     </p>
                   </form>

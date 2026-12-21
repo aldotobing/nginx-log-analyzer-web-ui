@@ -340,7 +340,7 @@ self.onmessage = (e) => {
   if (validLines === 0) {
     self.postMessage({
       error:
-        "This file doesn't appear to be a valid Nginx or Apache Http log. Please check the format and try again.",
+        "This file doesn't appear to be a valid HTTP access log. Please check the format and try again.",
     });
     return;
   }

@@ -1,120 +1,162 @@
-# Log Analyzer Web UI
+# HTTP Log Analyzer
 
-## Project Objective
+HTTP Log Analyzer is a browser-based tool for exploring HTTP access logs. Upload a log file, fetch one from a URL, or stream lines live over WebSocket to understand traffic, errors, and suspicious activity.
 
-The Log Analyzer Web is a web-based application designed to analyze and visualize Nginx and Apache HTTPD log files. It helps users to gain insights into web traffic, detect anomalies, and monitor server performance in real-time.
+Parsing and aggregation happen in the browser, so uploaded and fetched logs are never sent to an application server.
+
+**Live app:** https://http-log-analyzer.vercel.app
 
 ## Features
 
-- Upload and parse Nginx and Apache HTTPD log files
-- Real-time log streaming via WebSocket
-- Visualize traffic data with interactive charts and graphs
-- Filter logs by date, IP address, request type, and more
-- Generate reports on server performance and traffic patterns
-- User-friendly web interface
-- Secure WebSocket (WSS) support 
+- Analyze logs from a dragged/dropped file, a remote URL, or a live WebSocket stream
+- Auto-detects common HTTP access-log formats for file and URL analysis
+- Traffic overview with request counts, unique IPs, suspicious IPs, and attack signals
+- Interactive charts for traffic over time, HTTP methods, status codes, and attack distribution
+- Top IPs, requested paths, referrers, and suspicious sources
+- Filter reports by status code, HTTP method, IP address, attack type, path, and referrer
+- Recent-attacks table with search, type filtering, and pagination
+- Live monitoring with buffered updates and automatic reconnect attempts
+- Dark and light themes
 
-## Live Monitoring with WebSocket
+## Getting Started
 
-The application supports real-time log monitoring through WebSocket. You can connect to a WebSocket server that streams log entries as they're generated.
+### Requirements
 
-### WebSocket Server Setup
+- Node.js 18.18 or newer (Node.js 20 LTS recommended)
+- pnpm
 
-1. **Using the provided Node.js server**:
-   ```bash
-   # Navigate to the websocket-server directory
-   cd websocket-server
-   
-   # Install dependencies
-   npm install
-   
-   # Start the server (with SSL)
-   WS_PORT=1234 \
-   LOG_FILE_PATH=/var/log/nginx/access.log \
-   SSL_CERT_PATH=/path/to/ssl/cert.pem \
-   SSL_KEY_PATH=/path/to/ssl/privkey.pem \
-   node server.js
-   
-   # Or without SSL
-   # WS_PORT=1234 LOG_FILE_PATH=/var/log/nginx/access.log node server.js
-   ```
+### Run Locally
 
-2. **Using Docker**:
-   ```bash
-   cd websocket-server
-   
-   # Build the image
-   docker build -t log-watcher .
-   
-   # Run the container
-   docker run -d \
-     --name log-watcher \
-     -e WS_PORT=1234 \
-     -e LOG_FILE_PATH=/var/log/nginx/access.log \
-     -e SSL_CERT_PATH=/etc/letsencrypt/live/your-domain.com/fullchain.pem \
-     -e SSL_KEY_PATH=/etc/letsencrypt/live/your-domain.com/privkey.pem \
-     -v /var/log/nginx:/var/log/nginx:ro \
-     -v /etc/letsencrypt:/etc/letsencrypt:ro \
-     -p 1234:1234 \
-     log-watcher
-   ```
+```sh
+git clone https://github.com/aldotobing/nginx-log-analyzer-web-ui.git
+cd nginx-log-analyzer-web-ui
+pnpm install
+pnpm dev
+```
 
-### Connection Details
-
-- **Unencrypted (WS)**: `ws://your-server-ip:1234`
-- **Encrypted (WSS)**: `wss://your-domain.com:1234`
-
-> **Note**: For production use, always use WSS (WebSocket Secure) with valid SSL certificates.
-
-## Installation
-
-1. Clone the repository:
-   ```sh
-   git clone https://github.com/aldotobing/log-analyzer-web-ui.git
-   ```
-2. Navigate to the project directory:
-   ```sh
-   cd log-analyzer-web-ui
-   ```
-3. Install dependencies:
-   ```sh
-   npm install
-   ```
-
-## Usage
-
-### Development Mode
-
-1. Start the development server:
-   ```sh
-   npm run dev
-   ```
-2. Open your web browser and go to `http://localhost:3000`
-3. Upload your Nginx log file or connect to a WebSocket server for real-time monitoring
+Open `http://localhost:3000`.
 
 ### Production Build
 
-1. Build the application:
-   ```sh
-   npm run build
-   ```
-2. Start the production server:
-   ```sh
-   npm run start
-   ```
-3. Access the application at `http://your-server-ip:3000`
+The app uses Next.js static export, with output written to `out/`:
 
-## Security Considerations
+```sh
+pnpm build
+npx serve out
+```
 
-- Always use WSS (WebSocket Secure) in production environments
-- Ensure proper file permissions for log files
-- Run the WebSocket server with minimal privileges
-- Regularly update dependencies to address security vulnerabilities
+## Using the App
+
+1. **File**: Drop an HTTP access log (`.log` or `.txt`) onto the upload panel and wait for browser-side parsing to finish.
+2. **URL**: Fetch an access log directly from a remote URL. The server hosting the file must allow cross-origin requests (CORS).
+3. **Live stream**: Connect to a WebSocket endpoint that emits one access-log line per message.
+
+Once an analysis is complete, the report provides overview metrics, security signals, request breakdowns, and source details. Use the filters to narrow the report; the **New analysis** button returns to the intake screen.
+
+## Live Monitoring with WebSocket
+
+The included streamer tails an access-log file and emits each new line to connected clients. The browser parses those lines locally.
+
+### Run the Included Streamer
+
+The streamer uses the `tail` command, so run it on Linux, macOS, WSL, or inside the provided Docker image. From the `websocket-server` directory:
+
+```sh
+cd websocket-server
+npm install
+
+# Plain WS
+WS_PORT=1234 \
+LOG_FILE_PATH=/var/log/access.log \
+TAIL_LINES=100 \
+node server.js
+
+# WSS (provide both certificate paths)
+WS_PORT=1234 \
+LOG_FILE_PATH=/var/log/access.log \
+TAIL_LINES=100 \
+SSL_CERT_PATH=/path/to/fullchain.pem \
+SSL_KEY_PATH=/path/to/privkey.pem \
+node server.js
+```
+
+The `KEY=value` example syntax is for POSIX shells. On Windows, use WSL/Git Bash or run the streamer with Docker.
+
+### Run with Docker
+
+```sh
+cd websocket-server
+docker build -t http-log-streamer .
+
+docker run -d \
+  --name http-log-streamer \
+  -e WS_PORT=1234 \
+  -e LOG_FILE_PATH=/var/log/access.log \
+  -e TAIL_LINES=100 \
+  -v /var/log:/var/log:ro \
+  -p 1234:1234 \
+  http-log-streamer
+```
+
+For WSS, add `SSL_CERT_PATH` and `SSL_KEY_PATH` environment variables and mount the certificate directory read-only, for example `-v /etc/letsencrypt:/etc/letsencrypt:ro`.
+
+### Run with Docker Compose
+
+From `websocket-server`:
+
+```sh
+WS_PORT=1234 \
+LOG_FILE_PATH=/var/log/access.log \
+TAIL_LINES=100 \
+LOG_DIR=/var/log \
+docker compose up -d --build
+```
+
+Optional variables for WSS:
+
+```sh
+SSL_CERT_PATH=/etc/letsencrypt/live/your-domain.com/fullchain.pem
+SSL_KEY_PATH=/etc/letsencrypt/live/your-domain.com/privkey.pem
+SSL_CERT_DIR=/etc/letsencrypt
+```
+
+`LOG_DIR` is the host directory mounted read-only at `/var/log` in the container, and `SSL_CERT_DIR` is mounted at `/etc/letsencrypt`. Keep `LOG_FILE_PATH` and the certificate paths consistent with those mount points.
+
+### Streamer Configuration
+
+| Variable | Required | Description |
+| --- | --- | --- |
+| `WS_PORT` | Yes | Port the WebSocket server listens on |
+| `LOG_FILE_PATH` | Yes | Access-log file to follow with `tail -f` |
+| `TAIL_LINES` | Yes | Number of existing lines sent when a client connects |
+| `SSL_CERT_PATH` | No | Path to the TLS certificate (requires `SSL_KEY_PATH`) |
+| `SSL_KEY_PATH` | No | Path to the TLS private key (requires `SSL_CERT_PATH`) |
+
+### Connect from the UI
+
+- Plain WS: `ws://localhost:1234` or `ws://your-server:1234`
+- Secure WSS: `wss://your-domain.com:1234`
+
+If the analyzer page is served over HTTPS, browsers require a `wss://` endpoint to avoid mixed-content blocking.
+
+## Deployment
+
+The live app is deployed on Vercel at https://http-log-analyzer.vercel.app. The project is a static export, so it can also be hosted on any static host:
+
+- Build command: `pnpm build`
+- Output directory: `out`
+
+## Privacy and Security
+
+- File contents, fetched logs, and WebSocket lines are parsed in the browser
+- Use WSS in production, especially when the analyzer is served over HTTPS
+- Make sure the streamer process can read the target log file and run with minimal privileges
+- Keep dependencies up to date
 
 ## Contributing
 
-Contributions are welcome! Please fork the repository and submit a pull request for any improvements or bug fixes.
+Contributions are welcome. Fork the repository, create a branch, and submit a pull request with a clear description of the change.
 
 ## License
 
-This project is licensed under the MIT License. See the [LICENSE](LICENSE) file for details.
+This project is licensed under the MIT License. See [LICENSE](LICENSE) for details.

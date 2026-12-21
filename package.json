@@ -1,7 +1,9 @@
 {
-  "name": "my-nginx-project",
+  "name": "http-log-analyzer",
   "version": "0.1.0",
   "private": true,
+  "description": "Browser-based HTTP access log analyzer with traffic charts, error insights, security signals, and live WebSocket streaming.",
+  "homepage": "https://http-log-analyzer.vercel.app",
   "scripts": {
     "dev": "next dev",
     "build": "next build",

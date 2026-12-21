@@ -1,7 +1,7 @@
 {
-  "name": "nginx-log-streamer",
+  "name": "http-log-streamer",
   "version": "1.0.0",
-  "description": "Streams Nginx logs via WebSocket",
+  "description": "Streams HTTP access-log lines over WebSocket",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
