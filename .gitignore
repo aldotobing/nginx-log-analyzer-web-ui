@@ -28,4 +28,5 @@ next-env.d.ts
 
 # nginx
 nginx.conf
-# nginx-logs.txt
+# local log files
+*.log
