@@ -1,27 +1,72 @@
-// lib/log-aggregator.ts
+import type {
+  Filters,
+  LogData,
+  ParsedLogLine,
+  StatusCodeCounts,
+  SuspiciousIpInfo,
+} from "./types";
 
-interface StatusCodeStats {
-  "2xx": number;
-  "3xx": number;
-  "4xx": number;
-  "5xx": number;
-  [key: string]: number;
-}
+const createStatusCounts = (): StatusCodeCounts => ({
+  "1xx": 0,
+  "2xx": 0,
+  "3xx": 0,
+  "4xx": 0,
+  "5xx": 0,
+});
 
-interface SuspiciousIpInfo {
-  attackCount: number;
-  requestCount: number;
-  lastSeen: string;
-  uniquePaths: number;
-  uniqueUserAgents: number;
-  bandwidthUsage: number;
-  methods: { [method: string]: number };
-  statusCodes: StatusCodeStats;
-}
+const statusBucket = (status: string): string => `${status[0]}xx`;
 
-export const aggregateLogData = (parsedLines: any[], filters: Record<string, any> = {}) => {
-  // console.log('Aggregating log data, total parsedLines:', parsedLines.length);
-  
+const incrementStatus = (counts: StatusCodeCounts, status: string): void => {
+  const key = statusBucket(status);
+  counts[key] = (counts[key] ?? 0) + 1;
+};
+
+const parseHour = (timestamp: string): number | null => {
+  const match = timestamp.match(
+    /\d{2}\/[A-Za-z]{3}\/\d{4}:(\d{2}):\d{2}:\d{2}/
+  );
+  if (!match) return null;
+
+  const hour = Number(match[1]);
+  return hour >= 0 && hour < 24 ? hour : null;
+};
+
+const matchesFilters = (line: ParsedLogLine, filters: Filters): boolean => {
+  for (const [key, value] of Object.entries(filters)) {
+    if (!value) continue;
+
+    if (key === "status") {
+      const status = line.status?.toString() ?? "";
+      const matches = value.endsWith("xx")
+        ? status.startsWith(value.slice(0, 1))
+        : status === value;
+      if (!matches) return false;
+    } else if (key === "method") {
+      if (!line.method || line.method.toLowerCase() !== value.toLowerCase()) {
+        return false;
+      }
+    } else if (key === "ipAddress") {
+      if (line.ipAddress !== value) return false;
+    } else if (key === "attackType") {
+      if (line.attackType !== value) return false;
+    } else if (key === "path") {
+      if (line.path !== value) return false;
+    } else if (key === "referer") {
+      if (line.referer !== value) return false;
+    } else if (
+      (line as unknown as Record<string, unknown>)[key] !== value
+    ) {
+      return false;
+    }
+  }
+
+  return true;
+};
+
+export const aggregateLogData = (
+  parsedLines: ParsedLogLine[],
+  filters: Filters = {}
+): LogData => {
   const stats = {
     requestStats: {
       totalRequests: 0,
@@ -29,101 +74,49 @@ export const aggregateLogData = (parsedLines: any[], filters: Record<string, any
       totalAttackAttempts: 0,
       parseErrors: 0,
     },
-    httpMethods: {} as { [method: string]: number },
-    statusCodes: { "2xx": 0, "3xx": 0, "4xx": 0, "5xx": 0 } as StatusCodeStats,
+    httpMethods: {} as Record<string, number>,
+    statusCodes: createStatusCounts(),
     attackDistribution: {
       "SQL Injection": 0,
       XSS: 0,
       "Command Injection": 0,
       "Directory Traversal": 0,
       "Brute Force": 0,
-    } as { [attack: string]: number },
-    trafficOverTime: Array(24).fill(0).map((_, i) => ({ hour: i, count: 0 })),
-    recentAttacks: [] as any[],
+    } as Record<string, number>,
+    trafficOverTime: Array.from({ length: 24 }, (_, hour) => ({
+      hour,
+      count: 0,
+    })),
+    recentAttacks: [] as LogData["recentAttacks"],
     ipStats: {
-      requestCounts: {} as { [ip: string]: number },
-      attackCounts: {} as { [ip: string]: number },
-      statusCodes: {} as { [ip: string]: StatusCodeStats },
-      methods: {} as { [ip: string]: { [method: string]: number } },
-      bandwidthUsage: {} as { [ip: string]: number },
-      lastSeen: {} as { [ip: string]: string },
-      userAgents: {} as { [ip: string]: Set<string> },
-      paths: {} as { [ip: string]: Set<string> },
+      requestCounts: {} as Record<string, number>,
+      attackCounts: {} as Record<string, number>,
+      statusCodes: {} as Record<string, StatusCodeCounts>,
+      methods: {} as Record<string, Record<string, number>>,
+      bandwidthUsage: {} as Record<string, number>,
+      lastSeen: {} as Record<string, string>,
+      userAgents: {} as Record<string, Set<string>>,
+      paths: {} as Record<string, Set<string>>,
     },
-    referrerCounts: {} as { [referrer: string]: number },
-    requestedUrlCounts: {} as { [url: string]: number },
+    referrerCounts: {} as Record<string, number>,
+    requestedUrlCounts: {} as Record<string, number>,
   };
 
-  const initIpStats = (ip: string) => {
-    if (!stats.ipStats.requestCounts[ip]) {
-      stats.ipStats.requestCounts[ip] = 0;
-      stats.ipStats.attackCounts[ip] = 0;
-      stats.ipStats.statusCodes[ip] = { "2xx": 0, "3xx": 0, "4xx": 0, "5xx": 0 };
-      stats.ipStats.methods[ip] = {};
-      stats.ipStats.bandwidthUsage[ip] = 0;
-      stats.ipStats.userAgents[ip] = new Set();
-      stats.ipStats.paths[ip] = new Set();
-    }
+  const initIpStats = (ip: string): void => {
+    if (stats.ipStats.requestCounts[ip] !== undefined) return;
+
+    stats.ipStats.requestCounts[ip] = 0;
+    stats.ipStats.attackCounts[ip] = 0;
+    stats.ipStats.statusCodes[ip] = createStatusCounts();
+    stats.ipStats.methods[ip] = {};
+    stats.ipStats.bandwidthUsage[ip] = 0;
+    stats.ipStats.userAgents[ip] = new Set<string>();
+    stats.ipStats.paths[ip] = new Set<string>();
   };
 
-  //console.log('=== Starting to process', parsedLines.length, 'log entries with filters:', filters);
-  
-  let validLinesCount = 0;
-  
-  parsedLines.forEach((parsedLine, index) => {
-    // Apply filters if any
-    let filterMatch = true;
-    
-    for (const [key, value] of Object.entries(filters)) {
-      if (!value) continue;
-      
-      if (key === 'status') {
-        const statusStr = parsedLine.status?.toString() || '';
-        let matches = false;
-        
-        if (typeof value === 'string' && value.endsWith('xx')) {
-          const statusPrefix = value.slice(0, 1);
-          matches = statusStr.startsWith(statusPrefix);
-          if (!matches) {
-            //console.log(`[${index}] Filtered out - status ${statusStr} doesn't match ${value}`);
-            filterMatch = false;
-            break;
-          }
-        } else {
-          matches = statusStr === value.toString();
-          if (!matches) {
-            //console.log(`[${index}] Filtered out - status ${statusStr} doesn't equal ${value}`);
-            filterMatch = false;
-            break;
-          }
-        }
-      }
-      else if (key === 'ipAddress') {
-        if (parsedLine.ipAddress !== value) {
-          //console.log(`[${index}] Filtered out - IP ${parsedLine.ipAddress} doesn't match ${value}`);
-          filterMatch = false;
-          break;
-        }
-      }
-      else if (key === 'method') {
-        if (!parsedLine.method || parsedLine.method.toLowerCase() !== value.toLowerCase()) {
-          //console.log(`[${index}] Filtered out - method ${parsedLine.method} doesn't match ${value}`);
-          filterMatch = false;
-          break;
-        }
-      }
-      else if (parsedLine[key] !== value) {
-        //console.log(`[${index}] Filtered out - ${key} ${parsedLine[key]} doesn't match ${value}`);
-        filterMatch = false;
-        break;
-      }
-    }
+  for (const parsedLine of parsedLines) {
+    if (!matchesFilters(parsedLine, filters)) continue;
 
-    if (!filterMatch) {
-      console.log(`Line ${index} filtered out`);
-      return;
-    }
-    
     const {
       ipAddress,
       remoteUser,
@@ -137,151 +130,76 @@ export const aggregateLogData = (parsedLines: any[], filters: Record<string, any
       attackType,
     } = parsedLine;
 
-    // console.log(`Line ${index} details:`, {
-    //   ipAddress,
-    //   method,
-    //   path,
-    //   status,
-    //   attackType
-    // });
+    if (!ipAddress || !method || !status) continue;
 
-    if (!ipAddress || !method || !status) {
-      console.log(`Line ${index} missing required fields, skipping`);
-      return;
-    }
-
-    validLinesCount++;
     initIpStats(ipAddress);
     const bytes = parseInt(bodyBytesSent, 10) || 0;
-    
-    // Log the first few lines to see what we're working with
-    // if (index < 3) {
-    //   console.log(`Processing log entry ${index}:`, {
-    //     ipAddress,
-    //     method,
-    //     status,
-    //     path,
-    //     timestamp,
-    //     attackType: attackType || 'none'
-    //   });
-    // }
 
     stats.ipStats.requestCounts[ipAddress]++;
     stats.ipStats.bandwidthUsage[ipAddress] += bytes;
     stats.ipStats.lastSeen[ipAddress] = timestamp;
     stats.ipStats.paths[ipAddress].add(path);
-    stats.ipStats.methods[ipAddress][method] = (stats.ipStats.methods[ipAddress][method] || 0) + 1;
-    
-    const statusCodeKey = `${status[0]}xx` as keyof StatusCodeStats;
-    if (stats.ipStats.statusCodes[ipAddress] && stats.ipStats.statusCodes[ipAddress][statusCodeKey] !== undefined) {
-      stats.ipStats.statusCodes[ipAddress][statusCodeKey]++;
-    }
+    stats.ipStats.methods[ipAddress][method] =
+      (stats.ipStats.methods[ipAddress][method] || 0) + 1;
+    incrementStatus(stats.ipStats.statusCodes[ipAddress], status);
 
     if (userAgent) {
       stats.ipStats.userAgents[ipAddress].add(userAgent);
     }
     if (referer && referer !== "-") {
-        stats.referrerCounts[referer] = (stats.referrerCounts[referer] || 0) + 1;
+      stats.referrerCounts[referer] = (stats.referrerCounts[referer] || 0) + 1;
     }
 
     stats.requestStats.totalRequests++;
     stats.requestStats.uniqueIPs.add(ipAddress);
     stats.httpMethods[method] = (stats.httpMethods[method] || 0) + 1;
-    if (stats.statusCodes[statusCodeKey] !== undefined) {
-      stats.statusCodes[statusCodeKey]++;
-    }
+    incrementStatus(stats.statusCodes, status);
     stats.requestedUrlCounts[path] = (stats.requestedUrlCounts[path] || 0) + 1;
 
-    try {
-      // Parse the timestamp in format: 13/Aug/2025:21:16:15 +0700
-      // First, remove the square brackets if present
-      const cleanTimestamp = timestamp.replace(/^\[|\]$/g, '');
-      
-      // Split into date/time and timezone parts
-      const [dateTimePart, timezonePart] = cleanTimestamp.split(' ');
-      if (!dateTimePart) {
-        console.warn('No datetime part found in timestamp:', timestamp);
-      } else {
-        // Split the date/time part
-        const [datePart, timePart] = dateTimePart.split(':');
-        if (datePart && timePart) {
-          // Split the date part (13/Aug/2025)
-          const [day, monthStr, year] = datePart.split('/');
-          const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-          const monthIndex = months.findIndex(m => m === monthStr);
-          
-          if (monthIndex !== -1) {
-            // Get the hour from the time part (21:16:15)
-            const hour = parseInt(timePart.split(':')[0], 10);
-            if (!isNaN(hour) && hour >= 0 && hour < 24) {
-              stats.trafficOverTime[hour].count++;
-            } else {
-              console.warn('Invalid hour in timestamp:', timestamp, 'Hour:', hour);
-            }
-          } else {
-            console.warn('Invalid month in timestamp:', timestamp, 'Month:', monthStr);
-          }
-        } else {
-          console.warn('Could not split datetime part into date and time:', dateTimePart);
-        }
-      }
-    } catch (error) {
-      console.error('Error parsing timestamp:', timestamp, error);
+    const hour = parseHour(timestamp);
+    if (hour !== null) {
+      stats.trafficOverTime[hour].count++;
     }
 
     if (attackType) {
-      console.log('ATTACK COUNTING SECTION REACHED for:', attackType);
-      console.log('Aggregator found attack:', attackType, 'for line:', {
-        ipAddress,
-        method,
-        path,
-        attackType
-      });
-      
-      // Log current values before incrementing
-      // console.log('Before incrementing - attackDistribution[attackType]:', stats.attackDistribution[attackType] || 0);
-      // console.log('Before incrementing - totalAttackAttempts:', stats.requestStats.totalAttackAttempts);
-      // console.log('Before incrementing - attackCounts[ipAddress]:', stats.ipStats.attackCounts[ipAddress] || 0);
-      
+      if (stats.attackDistribution[attackType] === undefined) {
+        stats.attackDistribution[attackType] = 0;
+      }
       stats.attackDistribution[attackType]++;
       stats.requestStats.totalAttackAttempts++;
       stats.ipStats.attackCounts[ipAddress]++;
-      
-      // Log values after incrementing
-      // console.log('After incrementing - attackDistribution[attackType]:', stats.attackDistribution[attackType]);
-      // console.log('After incrementing - totalAttackAttempts:', stats.requestStats.totalAttackAttempts);
-      // console.log('After incrementing - attackCounts[ipAddress]:', stats.ipStats.attackCounts[ipAddress]);
-      
+
       stats.recentAttacks.push({
         timestamp,
         ipAddress,
         remoteUser,
-        attackType: attackType,
+        attackType,
         requestPath: path,
+        fullPath: parsedLine.fullPath,
+        method,
       });
-    } else {
-      // console.log('No attack type found for line:', {
-      //   ipAddress,
-      //   method,
-      //   path,
-      //   attackType
-      // });
+      if (stats.recentAttacks.length > 100) {
+        stats.recentAttacks.shift();
+      }
     }
-  });
+  }
 
-  // console.log('Total valid lines processed:', validLinesCount);
-  // console.log('Final totalRequests:', stats.requestStats.totalRequests);
-  
-  // Convert the traffic data to the expected format
-  const processedTrafficData = stats.trafficOverTime.map((entry, index) => ({
-    hour: index, // Use the array index as the hour
-    count: entry.count,
-  }));
-  
-  //console.log('Processed traffic data:', processedTrafficData.filter(x => x.count > 0));
-  
-  // console.log('Before return - Final attack distribution:', stats.attackDistribution);
-  // console.log('Before return - Total attack attempts:', stats.requestStats.totalAttackAttempts);
+  const suspiciousIps = Object.entries(stats.ipStats.attackCounts)
+    .filter(([, count]) => count > 0)
+    .sort(([, a], [, b]) => b - a)
+    .reduce<Record<string, SuspiciousIpInfo>>((acc, [ip, count]) => {
+      acc[ip] = {
+        attackCount: count,
+        requestCount: stats.ipStats.requestCounts[ip],
+        lastSeen: stats.ipStats.lastSeen[ip],
+        uniquePaths: stats.ipStats.paths[ip]?.size || 0,
+        uniqueUserAgents: stats.ipStats.userAgents[ip]?.size || 0,
+        bandwidthUsage: stats.ipStats.bandwidthUsage[ip],
+        methods: stats.ipStats.methods[ip],
+        statusCodes: stats.ipStats.statusCodes[ip],
+      };
+      return acc;
+    }, {});
 
   return {
     requestStats: {
@@ -291,32 +209,23 @@ export const aggregateLogData = (parsedLines: any[], filters: Record<string, any
     httpMethods: stats.httpMethods,
     statusCodes: stats.statusCodes,
     attackDistribution: stats.attackDistribution,
-    trafficOverTime: processedTrafficData,
+    trafficOverTime: stats.trafficOverTime,
     topIp: Object.fromEntries(
-      Object.entries(stats.ipStats.requestCounts).sort(([, a], [, b]) => b - a).slice(0, 10)
+      Object.entries(stats.ipStats.requestCounts)
+        .sort(([, a], [, b]) => b - a)
+        .slice(0, 10)
     ),
     topReferrers: Object.fromEntries(
-      Object.entries(stats.referrerCounts).sort(([, a], [, b]) => b - a).slice(0, 10)
+      Object.entries(stats.referrerCounts)
+        .sort(([, a], [, b]) => b - a)
+        .slice(0, 10)
     ),
     topRequestedUrls: Object.fromEntries(
-      Object.entries(stats.requestedUrlCounts).sort(([, a], [, b]) => b - a).slice(0, 10)
+      Object.entries(stats.requestedUrlCounts)
+        .sort(([, a], [, b]) => b - a)
+        .slice(0, 10)
     ),
-    suspiciousIps: Object.entries(stats.ipStats.attackCounts)
-      .filter(([, count]) => count > 0)
-      .sort(([, a], [, b]) => b - a)
-      .reduce((acc, [ip, count]) => {
-        acc[ip] = {
-          attackCount: count,
-          requestCount: stats.ipStats.requestCounts[ip],
-          lastSeen: stats.ipStats.lastSeen[ip],
-          uniquePaths: stats.ipStats.paths[ip]?.size || 0,
-          uniqueUserAgents: stats.ipStats.userAgents[ip]?.size || 0,
-          bandwidthUsage: stats.ipStats.bandwidthUsage[ip],
-          methods: stats.ipStats.methods[ip],
-          statusCodes: stats.ipStats.statusCodes[ip],
-        };
-        return acc;
-      }, {} as { [ip: string]: SuspiciousIpInfo }),
-    recentAttacks: stats.recentAttacks.slice(-100).reverse(),
+    suspiciousIps,
+    recentAttacks: stats.recentAttacks.slice().reverse(),
   };
 };

@@ -12,7 +12,7 @@ self.onmessage = (e) => {
       parseErrors: 0,
     },
     httpMethods: {},
-    statusCodes: { "2xx": 0, "3xx": 0, "4xx": 0, "5xx": 0 },
+    statusCodes: { "1xx": 0, "2xx": 0, "3xx": 0, "4xx": 0, "5xx": 0 },
     attackDistribution: {
       "SQL Injection": 0,
       XSS: 0,
@@ -132,6 +132,7 @@ self.onmessage = (e) => {
       stats.ipStats.requestCounts[ip] = 0;
       stats.ipStats.attackCounts[ip] = 0;
       stats.ipStats.statusCodes[ip] = {
+        "1xx": 0,
         "2xx": 0,
         "3xx": 0,
         "4xx": 0,
@@ -253,7 +254,9 @@ self.onmessage = (e) => {
     stats.ipStats.paths[ipAddress].add(path);
     stats.ipStats.methods[ipAddress][method] =
       (stats.ipStats.methods[ipAddress][method] || 0) + 1;
-    stats.ipStats.statusCodes[ipAddress][`${status[0]}xx`]++;
+    const statusCodeKey = `${status[0]}xx`;
+    stats.ipStats.statusCodes[ipAddress][statusCodeKey] =
+      (stats.ipStats.statusCodes[ipAddress][statusCodeKey] || 0) + 1;
 
     if (format === "nginx") {
       stats.ipStats.userAgents[ipAddress].add(userAgent);
@@ -267,94 +270,65 @@ self.onmessage = (e) => {
     stats.requestStats.totalRequests++;
     stats.requestStats.uniqueIPs.add(ipAddress);
     stats.httpMethods[method] = (stats.httpMethods[method] || 0) + 1;
-    stats.statusCodes[`${status[0]}xx`]++;
+    stats.statusCodes[statusCodeKey] =
+      (stats.statusCodes[statusCodeKey] || 0) + 1;
     stats.requestedUrlCounts[path] = (stats.requestedUrlCounts[path] || 0) + 1;
 
-    // Process timestamp
-    try {
-      const date = new Date(timestamp.replace(/\[|\]/g, ""));
-      const hour = date.getHours();
-      if (!isNaN(hour) && hour >= 0 && hour < 24) {
+    // Traffic hour comes from the log's own wall clock.
+    const hourMatch = timestamp.match(
+      /\d{2}\/[A-Za-z]{3}\/\d{4}:(\d{2}):\d{2}:\d{2}/
+    );
+    if (hourMatch) {
+      const hour = Number(hourMatch[1]);
+      if (hour >= 0 && hour < 24) {
         stats.trafficOverTime[hour].count++;
       }
-    } catch (error) {
-      // Skip invalid timestamps
     }
 
     let attackType = null;
-    // Use the full path with query parameters for attack detection
+    // Use the full path with query parameters for attack detection.
     const fullPath = parsedLine.fullPath || path;
-    
-    // Check for attacks in both path and query parameters
+
     for (const [type, pattern] of Object.entries(attackPatterns)) {
-      if (pattern.test(fullPath)) {
-        console.log(`[ATTACK DETECTED] Type: ${type}, Path: ${fullPath}`);
-        
-        // Initialize attack type counter if it doesn't exist
-        if (!stats.attackDistribution[type]) {
-          stats.attackDistribution[type] = 0;
+      if (!pattern.test(fullPath)) continue;
+
+      attackType = type;
+      stats.attackDistribution[type] =
+        (stats.attackDistribution[type] || 0) + 1;
+      stats.requestStats.totalAttackAttempts++;
+      stats.ipStats.attackCounts[ipAddress] =
+        (stats.ipStats.attackCounts[ipAddress] || 0) + 1;
+
+      const attackKey = `${ipAddress}:${type}:${path}`;
+      const attackExists = stats.recentAttacks.some(
+        (attack) =>
+          `${attack.ipAddress}:${attack.attackType}:${attack.requestPath}` ===
+          attackKey
+      );
+
+      if (!attackExists) {
+        stats.recentAttacks.push({
+          timestamp,
+          ipAddress,
+          remoteUser,
+          attackType: type,
+          requestPath: path,
+          fullPath,
+          method,
+        });
+
+        if (stats.recentAttacks.length > 100) {
+          stats.recentAttacks.shift();
         }
-        
-        stats.attackDistribution[type]++;
-        stats.requestStats.totalAttackAttempts++;
-        stats.ipStats.attackCounts[ipAddress] = (stats.ipStats.attackCounts[ipAddress] || 0) + 1;
-        attackType = type;
-        
-        // Add to recent attacks if not already there (to avoid duplicates)
-        const attackKey = `${ipAddress}:${type}:${path}`;
-        const attackExists = stats.recentAttacks.some(attack => 
-          `${attack.ipAddress}:${attack.attackType}:${attack.requestPath}` === attackKey
-        );
-        
-        if (!attackExists) {
-          stats.recentAttacks.push({
-            timestamp,
-            ipAddress,
-            remoteUser,
-            attackType: type,
-            requestPath: path,
-            fullPath: fullPath, // Store full path for reference
-            method: method     // Include HTTP method
-          });
-          
-          // Keep only the 100 most recent attacks
-          if (stats.recentAttacks.length > 100) {
-            stats.recentAttacks.shift();
-          }
-          
-          console.log(`[NEW ATTACK] ${type} from ${ipAddress} at ${timestamp}: ${method} ${fullPath}`);
-        }
-        
-        // Don't break here to check for multiple attack types
       }
+
+      break;
     }
 
     parsedLines.push({
       ...parsedLine,
       attackType,
     });
-
-    try {
-      const timestampStr = timestamp.replace(/\[|\]/g, "");
-      // Handle common log formats
-      const date = new Date(
-        timestampStr.replace(
-          /(\d{2})\/(\w{3})\/(\d{4}):(\d{2}:\d{2}:\d{2})/,
-          "$2 $1 $3 $4"
-        )
-      );
-
-      if (date instanceof Date && !isNaN(date)) {
-        const hour = date.getHours();
-        if (hour >= 0 && hour < 24) {
-          stats.trafficOverTime[hour].count++;
-        }
-      } else {
-        console.warn("Invalid timestamp format:", timestampStr);
-      }
-    } catch (error) {
-      console.warn("Error processing timestamp:", error);
-    }
   });
 
   const processedTrafficData = stats.trafficOverTime.map((entry) => ({

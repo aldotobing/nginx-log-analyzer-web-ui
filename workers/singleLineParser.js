@@ -186,8 +186,7 @@ self.onmessage = (e) => {
   for (const [type, pattern] of Object.entries(attackPatterns)) {
     if (pattern.test(fullPath)) {
       attackType = type;
-      console.log('ATTACK DETECTED:', type, 'Pattern matched:', pattern);
-      break; // Stop at first match
+      break;
     }
   }
 

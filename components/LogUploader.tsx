@@ -1,216 +1,319 @@
+"use client";
+
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useDropzone } from "react-dropzone";
-import { AnimatePresence, motion } from "framer-motion";
 import {
   AlertCircle,
   CheckCircle2,
-  FileText,
   FileUp,
   Globe,
   Loader2,
   Upload,
 } from "lucide-react";
-import { LogData } from "./LiveDashboard";
+import type { LogData, ParsedLogLine, ParsedLogResult } from "@/lib/types";
 
 interface LogUploaderProps {
-  onLogParsed: (data: { stats: LogData; parsedLines: any[] }) => void;
+  onLogParsed: (result: ParsedLogResult) => void;
+}
+
+type LogFormat = "nginx" | "apache";
+
+interface DetectedFormat {
+  format: LogFormat;
+  label: string;
+}
+
+interface WorkerMessage {
+  progress?: number;
+  error?: string;
+  stats?: LogData;
+  parsedLines?: ParsedLogLine[];
+}
+
+const METHODS = "GET|POST|PUT|DELETE|HEAD|OPTIONS|PATCH|TRACE|CONNECT";
+const ISO_PREFIX = "(?:\\d{4}-\\d{2}-\\d{2}[T ]\\S+\\s+)?";
+
+const NGINX_COMBINED_LINE = new RegExp(
+  `^${ISO_PREFIX}\\S+ - \\S+ \\[[^\\]]+\\] "(?:${METHODS}) [^"]*" \\d{3} (?:\\d+|-) "[^"]*" "[^"]*"(?: "[^"]*")?$`
+);
+
+const APACHE_LINE = new RegExp(
+  `^${ISO_PREFIX}\\S+\\s+\\S+\\s+\\S+\\s+\\[[^\\]]+\\]\\s+"(?:${METHODS})\\s+[^"]*"\\s+\\d{3}\\s+(?:\\d+|-)`
+);
+
+function detectLogFormat(content: string): DetectedFormat | null {
+  const sampleLines = content
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .slice(0, 25);
+
+  let nginxMatches = 0;
+  let apacheMatches = 0;
+
+  for (const line of sampleLines) {
+    if (NGINX_COMBINED_LINE.test(line)) nginxMatches++;
+    if (APACHE_LINE.test(line)) apacheMatches++;
+  }
+
+  if (nginxMatches === 0 && apacheMatches === 0) return null;
+
+  if (nginxMatches > 0 && nginxMatches >= apacheMatches) {
+    return { format: "nginx", label: "Nginx access log" };
+  }
+
+  return { format: "apache", label: "Apache access log" };
 }
 
 export function LogUploader({ onLogParsed }: LogUploaderProps) {
   const [activeTab, setActiveTab] = useState<"file" | "url">("file");
   const [isProcessing, setIsProcessing] = useState(false);
-  const [isDetermining, setIsDetermining] = useState(false);
+  const [stage, setStage] = useState<"idle" | "reading" | "parsing">("idle");
   const [progress, setProgress] = useState(0);
-  const [errorMessage, setErrorMessage] = useState("");
-  const [isDragging, setIsDragging] = useState(false);
-  const [url, setUrl] = useState("");
   const [detectedLogType, setDetectedLogType] = useState("");
-  const errorRef = useRef<HTMLDivElement>(null);
+  const [errorMessage, setErrorMessage] = useState("");
+  const [url, setUrl] = useState("");
 
-  const optionalPrefix = "(?:\\d{4}-\\d{2}-\\d{2}[T ]\\S+\\s+)?";
-  const nginxRegex = new RegExp(
-    `^${optionalPrefix}\\S+\\s+\\S+\\s+\\S+\\s+\\[[^\\]]+\\]\\s+"(?:GET|POST|PUT|DELETE|HEAD|OPTIONS|PATCH|TRACE|CONNECT)\\s+[^"]*"\\s+\\d{3}\\s+(?:\\d+|-)\\s+"[^"]*"\\s+"[^"]*"`
-  );
-  const apacheRegex = new RegExp(
-    `^${optionalPrefix}\\S+\\s+\\S+\\s+\\S+\\s+\\[[^\\]]+\\]\\s+"(?:GET|POST|PUT|DELETE|HEAD|OPTIONS|PATCH|TRACE|CONNECT)\\s+([^\\s"]+)[^"]*"\\s+(\\d{3})\\s+(\\d+|-)`
-  );
+  const runIdRef = useRef(0);
+  const workerRef = useRef<Worker | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
 
-  const determineLogType = (content: string | ArrayBuffer | null): string | null => {
-    if (!content) return null;
-
-    const lines = content.toString().split("\n");
-    const sampleLines = lines.filter((line) => line.trim()).slice(0, 5);
-    let countNginx = 0;
-    let countApache = 0;
-
-    sampleLines.forEach((line) => {
-      if (nginxRegex.test(line)) countNginx++;
-      if (apacheRegex.test(line)) countApache++;
-    });
-
-    if (countNginx === 0 && countApache === 0) return null;
-
-    return countNginx >= countApache ? "Detected Nginx log" : "Detected Apache log";
-  };
-
-  const processLogFile = (content: string | ArrayBuffer | null, format: string) => {
-    const worker = new Worker(new URL("../workers/logParser.js", import.meta.url));
-
-    worker.onmessage = (event) => {
-      if (event.data.error) {
-        setErrorMessage(event.data.error);
-        setIsProcessing(false);
-        setDetectedLogType("");
-      } else if (event.data.progress) {
-        setProgress(event.data.progress);
-      } else {
-        setProgress(100);
-        setTimeout(() => {
-          onLogParsed(event.data);
-          setIsProcessing(false);
-          setDetectedLogType("");
-        }, 900);
-      }
+  useEffect(() => {
+    return () => {
+      runIdRef.current++;
+      workerRef.current?.terminate();
+      workerRef.current = null;
+      abortRef.current?.abort();
+      abortRef.current = null;
     };
+  }, []);
 
-    worker.postMessage({ logContent: content, format });
-  };
+  const resetRunState = useCallback(() => {
+    workerRef.current?.terminate();
+    workerRef.current = null;
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setIsProcessing(false);
+    setStage("idle");
+    setProgress(0);
+    setDetectedLogType("");
+  }, []);
 
-  const onDrop = useCallback(
-    (acceptedFiles: File[]) => {
-      const file = acceptedFiles[0];
-      if (!file) return;
+  const startParsing = useCallback(
+    (
+      content: string,
+      detected: DetectedFormat,
+      sourceLabel: string,
+      runId: number
+    ) => {
+      const worker = new Worker(
+        new URL("../workers/logParser.js", import.meta.url)
+      );
+      workerRef.current = worker;
+      setDetectedLogType(detected.label);
+      setStage("parsing");
+      setProgress(0);
 
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        if (!event.target) return;
+      worker.onmessage = (event: MessageEvent<WorkerMessage>) => {
+        if (runIdRef.current !== runId || workerRef.current !== worker) return;
+        const data = event.data;
 
-        const content = event.target.result;
-        setIsDetermining(true);
-        setProgress(0);
-        setErrorMessage("");
+        if (data.error) {
+          worker.terminate();
+          workerRef.current = null;
+          setErrorMessage(data.error);
+          setIsProcessing(false);
+          setStage("idle");
+          setDetectedLogType("");
+          return;
+        }
 
-        setTimeout(() => {
-          const logTypeDetected = determineLogType(content);
-          if (!logTypeDetected) {
-            setErrorMessage(
-              "This file does not look like a valid Nginx or Apache access log."
-            );
-            setIsDetermining(false);
-            return;
-          }
+        if (typeof data.progress === "number") {
+          setProgress(data.progress);
+          return;
+        }
 
-          setDetectedLogType(logTypeDetected);
-          setTimeout(() => {
-            setIsDetermining(false);
-            setIsProcessing(true);
-            processLogFile(
-              content,
-              logTypeDetected.includes("Nginx") ? "nginx" : "apache"
-            );
-          }, 850);
-        }, 650);
+        if (data.stats && data.parsedLines) {
+          setProgress(100);
+          setIsProcessing(false);
+          setStage("idle");
+          worker.terminate();
+          workerRef.current = null;
+          onLogParsed({
+            stats: data.stats,
+            parsedLines: data.parsedLines,
+            sourceLabel,
+          });
+        }
       };
-      reader.readAsText(file);
+
+      worker.onerror = () => {
+        if (runIdRef.current !== runId || workerRef.current !== worker) return;
+        worker.terminate();
+        workerRef.current = null;
+        setErrorMessage("The parser failed while processing this log.");
+        setIsProcessing(false);
+        setStage("idle");
+        setDetectedLogType("");
+      };
+
+      worker.postMessage({ logContent: content, format: detected.format });
     },
     [onLogParsed]
   );
 
+  const handleFile = useCallback(
+    (file: File) => {
+      const runId = ++runIdRef.current;
+      resetRunState();
+      setErrorMessage("");
+      setIsProcessing(true);
+      setStage("reading");
+
+      file
+        .text()
+        .then((content) => {
+          if (runIdRef.current !== runId) return;
+
+          if (!content.trim()) {
+            setErrorMessage("The selected file is empty.");
+            setIsProcessing(false);
+            setStage("idle");
+            return;
+          }
+
+          const detected = detectLogFormat(content);
+          if (!detected) {
+            setErrorMessage(
+              "This file does not look like a valid Nginx or Apache access log."
+            );
+            setIsProcessing(false);
+            setStage("idle");
+            return;
+          }
+
+          startParsing(content, detected, file.name, runId);
+        })
+        .catch(() => {
+          if (runIdRef.current !== runId) return;
+          setErrorMessage("Could not read the selected file.");
+          setIsProcessing(false);
+          setStage("idle");
+        });
+    },
+    [resetRunState, startParsing]
+  );
+
+  const onDrop = useCallback(
+    (acceptedFiles: File[]) => {
+      const file = acceptedFiles[0];
+      if (file) handleFile(file);
+    },
+    [handleFile]
+  );
+
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     onDrop,
-    accept: {
-      "text/plain": [".log", ".txt"],
-    },
-    onDragEnter: () => setIsDragging(true),
-    onDragLeave: () => setIsDragging(false),
-    onDropAccepted: () => setIsDragging(false),
+    multiple: false,
+    disabled: isProcessing,
   });
 
   const handleUrlSubmit = async (event: FormEvent) => {
     event.preventDefault();
-    if (!url.trim()) {
-      setErrorMessage("Enter a valid URL.");
+    const trimmedUrl = url.trim();
+    if (!trimmedUrl) {
+      setErrorMessage("Enter a log file URL.");
       return;
     }
 
+    const runId = ++runIdRef.current;
+    resetRunState();
     setErrorMessage("");
-    setProgress(0);
-    setIsProcessing(false);
-    setDetectedLogType("");
-    setIsDetermining(true);
+    setIsProcessing(true);
+    setStage("reading");
+
+    const controller = new AbortController();
+    abortRef.current = controller;
 
     try {
-      const response = await fetch(url);
+      const response = await fetch(trimmedUrl, { signal: controller.signal });
+      if (runIdRef.current !== runId) return;
+
       if (!response.ok) {
-        if (response.status === 404) throw new Error("File not found at the specified URL.");
-        if (response.status === 403) throw new Error("Access to the URL is forbidden.");
+        if (response.status === 404) {
+          throw new Error("File not found at the specified URL.");
+        }
+        if (response.status === 403) {
+          throw new Error("Access to the URL is forbidden.");
+        }
         throw new Error(`Server responded with status ${response.status}.`);
       }
 
       const content = await response.text();
-      if (!content.trim()) throw new Error("The fetched file is empty.");
+      if (runIdRef.current !== runId) return;
 
-      const logTypeDetected = determineLogType(content);
-      if (!logTypeDetected) {
-        throw new Error("Could not identify a valid Nginx or Apache access log.");
+      if (!content.trim()) {
+        throw new Error("The fetched file is empty.");
       }
 
-      setDetectedLogType(logTypeDetected);
-      setTimeout(() => {
-        setIsDetermining(false);
-        setIsProcessing(true);
-        processLogFile(
-          content,
-          logTypeDetected.includes("Nginx") ? "nginx" : "apache"
+      const detected = detectLogFormat(content);
+      if (!detected) {
+        throw new Error(
+          "Could not identify a valid Nginx or Apache access log at this URL."
         );
-      }, 850);
+      }
+
+      abortRef.current = null;
+      startParsing(content, detected, trimmedUrl, runId);
     } catch (error) {
+      if (runIdRef.current !== runId) return;
+      if (error instanceof DOMException && error.name === "AbortError") return;
+
       let message = "An unknown error occurred.";
-      if (error instanceof Error) message = error.message;
-      if (error instanceof TypeError && error.message.includes("Failed to fetch")) {
-        message = "The file could not be fetched. Check the URL, network, and CORS policy.";
+      if (error instanceof Error) {
+        message = error.message;
+        if (
+          error instanceof TypeError &&
+          error.message.toLowerCase().includes("fetch")
+        ) {
+          message =
+            "The file could not be fetched. Check the URL, network, and CORS policy.";
+        }
       }
 
       setErrorMessage(message);
-      setIsDetermining(false);
       setIsProcessing(false);
+      setStage("idle");
+      setDetectedLogType("");
     }
   };
 
-  useEffect(() => {
-    if (errorMessage && errorRef.current) {
-      errorRef.current.scrollIntoView({ behavior: "smooth", block: "center" });
-    }
-  }, [errorMessage]);
+  const progressState = (
+    <ProgressState stage={stage} progress={progress} logType={detectedLogType} />
+  );
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 12 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.28 }}
-      className="space-y-5"
-    >
-      <div className="grid grid-cols-2 gap-1 rounded-lg border border-[#d8e0de] bg-[#eef3f2] p-1 dark:border-[#2b363c] dark:bg-[#172126]">
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 gap-1 rounded-lg bg-subtle p-1">
         <button
           type="button"
           onClick={() => setActiveTab("file")}
-          className={`inline-flex h-10 items-center justify-center gap-2 rounded-md px-3 text-sm font-semibold transition-colors ${
+          className={`inline-flex h-9 items-center justify-center gap-2 rounded-md px-3 text-sm font-semibold transition-colors ${
             activeTab === "file"
-              ? "bg-white text-[#1f595c] shadow-sm dark:bg-[#11191d] dark:text-[#65c5bd]"
-              : "text-[#68757d] hover:text-[#1d252c] dark:text-[#9eaaaf] dark:hover:text-[#f3f7f5]"
+              ? "bg-[var(--app-surface)] text-[var(--app-text)] shadow-sm"
+              : "app-muted hover:text-[var(--app-text)]"
           }`}
         >
           <FileUp className="h-4 w-4" />
           File
         </button>
-
         <button
           type="button"
           onClick={() => setActiveTab("url")}
-          className={`inline-flex h-10 items-center justify-center gap-2 rounded-md px-3 text-sm font-semibold transition-colors ${
+          className={`inline-flex h-9 items-center justify-center gap-2 rounded-md px-3 text-sm font-semibold transition-colors ${
             activeTab === "url"
-              ? "bg-white text-[#1f595c] shadow-sm dark:bg-[#11191d] dark:text-[#65c5bd]"
-              : "text-[#68757d] hover:text-[#1d252c] dark:text-[#9eaaaf] dark:hover:text-[#f3f7f5]"
+              ? "bg-[var(--app-surface)] text-[var(--app-text)] shadow-sm"
+              : "app-muted hover:text-[var(--app-text)]"
           }`}
         >
           <Globe className="h-4 w-4" />
@@ -218,223 +321,117 @@ export function LogUploader({ onLogParsed }: LogUploaderProps) {
         </button>
       </div>
 
-      <AnimatePresence>
-        {errorMessage && (
-          <motion.div
-            ref={errorRef}
-            initial={{ opacity: 0, y: -8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            className="rounded-lg border border-[#f0c7c7] bg-[#fff6f6] p-3 dark:border-[#5a2b2f] dark:bg-[#211316]"
-          >
-            <div className="flex items-start gap-2">
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#bb4545] dark:text-[#df6969]" />
-              <div>
-                <p className="text-sm font-semibold text-[#8f2f32] dark:text-[#ffb4b4]">
-                  Failed to load source
-                </p>
-                <p className="mt-1 text-sm leading-5 text-[#9b4548] dark:text-[#e69a9a]">
-                  {errorMessage}
-                </p>
-              </div>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {errorMessage && (
+        <div className="alert-error" role="alert">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+          <p>{errorMessage}</p>
+        </div>
+      )}
 
-      <AnimatePresence mode="wait">
-        {activeTab === "file" ? (
-          <motion.div
-            key="file-upload"
-            initial={{ opacity: 0, x: -10 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: 10 }}
-            transition={{ duration: 0.22 }}
-          >
-            <div
-              {...getRootProps()}
-              className={`relative min-h-[224px] cursor-pointer overflow-hidden rounded-lg border border-dashed p-6 text-center transition-colors ${
-                isDragging
-                  ? "border-[#247a7a] bg-[#e7f4f2] dark:border-[#65c5bd] dark:bg-[#15282a]"
-                  : "border-[#c9d4d2] bg-[#fbfcfb] hover:border-[#247a7a] hover:bg-[#f5f9f8] dark:border-[#303b41] dark:bg-[#11191d] dark:hover:border-[#65c5bd] dark:hover:bg-[#142024]"
-              }`}
+      {activeTab === "file" ? (
+        <div
+          {...getRootProps()}
+          className={`flex min-h-[180px] cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed p-5 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)] ${
+            isDragActive
+              ? "border-[var(--app-accent)] bg-subtle"
+              : "border-[var(--app-border)] hover:bg-subtle"
+          } ${isProcessing ? "cursor-default" : ""}`}
+        >
+          <input {...getInputProps()} />
+          {isProcessing ? (
+            progressState
+          ) : (
+            <>
+              <div className="icon-tile h-11 w-11">
+                <Upload className="h-5 w-5" />
+              </div>
+              <p className="mt-3 text-sm font-semibold">
+                {isDragActive
+                  ? "Drop the log file"
+                  : "Drop a log file or browse"}
+              </p>
+              <p className="mt-1 text-xs app-muted">
+                .log or .txt · Nginx / Apache access logs
+              </p>
+            </>
+          )}
+        </div>
+      ) : isProcessing ? (
+        <div className="flex min-h-[180px] items-center justify-center rounded-lg border border-[var(--app-border)] bg-subtle p-5">
+          {progressState}
+        </div>
+      ) : (
+        <form onSubmit={handleUrlSubmit} className="space-y-3">
+          <div>
+            <label
+              htmlFor="log-url"
+              className="text-xs font-semibold app-muted"
             >
-              <input {...getInputProps()} />
-              <div className="absolute inset-y-0 left-0 w-1 bg-[#247a7a]" />
-
-              {isDetermining ? (
-                <DeterminingState logType={detectedLogType} />
-              ) : isProcessing ? (
-                <ProcessingState progress={progress} logType={detectedLogType} />
-              ) : (
-                <UploadState isDragActive={isDragActive} isDragging={isDragging} />
-              )}
-            </div>
-          </motion.div>
-        ) : (
-          <motion.form
-            key="url-input"
-            initial={{ opacity: 0, x: 10 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -10 }}
-            transition={{ duration: 0.22 }}
-            onSubmit={handleUrlSubmit}
-            className="rounded-lg border border-[#d8e0de] bg-[#fbfcfb] p-4 dark:border-[#2b363c] dark:bg-[#11191d]"
+              Log file URL
+            </label>
+            <input
+              id="log-url"
+              type="url"
+              value={url}
+              onChange={(event) => setUrl(event.target.value)}
+              placeholder="https://example.com/access.log"
+              className="input mt-1.5 font-mono"
+              disabled={isProcessing}
+            />
+          </div>
+          <button
+            type="submit"
+            className="btn btn-primary w-full"
+            disabled={isProcessing || !url.trim()}
           >
-            {isDetermining ? (
-              <DeterminingState logType={detectedLogType} />
-            ) : isProcessing ? (
-              <ProcessingState progress={progress} logType={detectedLogType} />
-            ) : (
-              <div className="space-y-3">
-                <label className="text-sm font-semibold text-[#263238] dark:text-[#e6eeeb]">
-                  Log file URL
-                </label>
-                <div className="relative">
-                  <input
-                    type="url"
-                    value={url}
-                    onChange={(event) => setUrl(event.target.value)}
-                    placeholder="https://example.com/access.log"
-                    className="h-11 w-full rounded-lg border border-[#cfd8d6] bg-white px-3 pr-10 font-mono text-sm text-[#1d252c] outline-none transition focus:border-[#247a7a] focus:ring-2 focus:ring-[#247a7a]/20 dark:border-[#303a40] dark:bg-[#12191d] dark:text-[#f3f7f5]"
-                  />
-                  <Globe className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#77848b] dark:text-[#87949b]" />
-                </div>
-                <button
-                  type="submit"
-                  className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#1f595c] px-4 text-sm font-semibold text-white transition hover:bg-[#17484b] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#247a7a] focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:bg-[#2f9993] dark:text-[#071012] dark:hover:bg-[#65c5bd] dark:focus-visible:ring-offset-[#11191d]"
-                >
-                  Fetch and analyze
-                </button>
-              </div>
-            )}
-          </motion.form>
-        )}
-      </AnimatePresence>
-    </motion.div>
+            <Globe className="h-4 w-4" />
+            Fetch and analyze
+          </button>
+          <p className="text-xs leading-5 app-muted">
+            The server must allow cross-origin requests (CORS).
+          </p>
+        </form>
+      )}
+    </div>
   );
 }
 
-function ProcessingState({
+function ProgressState({
+  stage,
   progress,
   logType,
 }: {
+  stage: "idle" | "reading" | "parsing";
   progress: number;
-  logType?: string;
+  logType: string;
 }) {
-  const [message, setMessage] = useState("Preparing parser...");
-
-  useEffect(() => {
-    if (progress === 100) {
-      setMessage("Finalizing report...");
-      return;
-    }
-
-    const processingMessages = [
-      "Reading access log lines...",
-      "Extracting request fields...",
-      "Grouping traffic patterns...",
-      "Scanning for attack signatures...",
-      "Preparing charts...",
-    ];
-
-    let messageIndex = 0;
-    const interval = setInterval(() => {
-      messageIndex = (messageIndex + 1) % processingMessages.length;
-      setMessage(processingMessages[messageIndex]);
-    }, 1000);
-
-    return () => clearInterval(interval);
-  }, [progress]);
+  if (stage === "reading") {
+    return (
+      <div className="flex flex-col items-center justify-center gap-3">
+        <Loader2 className="h-5 w-5 animate-spin app-accent" />
+        <p className="text-sm font-medium">Reading source...</p>
+      </div>
+    );
+  }
 
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      className="relative z-10 flex min-h-[172px] flex-col items-center justify-center space-y-5"
-    >
+    <div className="flex w-full flex-col items-center justify-center gap-3">
       {logType && (
-        <span className="status-pill status-pill-ok">
+        <span className="pill pill-ok">
           <CheckCircle2 className="h-3.5 w-3.5" />
           {logType}
         </span>
       )}
-      <div className="flex items-center justify-center gap-3">
-        <Loader2 className="h-5 w-5 animate-spin text-[#247a7a] dark:text-[#65c5bd]" />
-        <p className="text-sm font-semibold text-[#263238] dark:text-[#e6eeeb]">{message}</p>
+      <div className="flex items-center gap-2 text-sm font-medium">
+        <Loader2 className="h-4 w-4 animate-spin app-accent" />
+        Parsing log lines...
       </div>
-      <div className="h-2 w-full max-w-md overflow-hidden rounded-full bg-[#dce3e1] dark:bg-[#243037]">
-        <motion.div
-          className="h-full rounded-full bg-[#247a7a] dark:bg-[#65c5bd]"
-          initial={{ width: "0%" }}
-          animate={{ width: `${progress}%` }}
-          transition={{ duration: 0.25 }}
-        />
+      <div className="bar-track w-full max-w-sm">
+        <div className="bar-fill" style={{ width: `${progress}%` }} />
       </div>
-      <p className="font-mono text-xs text-[#68757d] dark:text-[#9eaaaf]">
-        {progress}% complete
-      </p>
-    </motion.div>
+      <p className="font-mono text-xs app-muted">{progress}%</p>
+    </div>
   );
 }
 
-function UploadState({
-  isDragActive,
-  isDragging,
-}: {
-  isDragActive: boolean;
-  isDragging: boolean;
-}) {
-  return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      className="relative z-10 flex min-h-[172px] flex-col items-center justify-center space-y-4"
-    >
-      <motion.div
-        animate={isDragging ? { y: 8, scale: 0.96 } : { y: 0, scale: 1 }}
-        transition={{ duration: 0.18 }}
-        className="grid h-12 w-12 place-items-center rounded-lg border border-[#d8e0de] bg-white text-[#247a7a] shadow-sm dark:border-[#2b363c] dark:bg-[#12191d] dark:text-[#65c5bd]"
-      >
-        <Upload className="h-5 w-5" />
-      </motion.div>
-
-      <div className="space-y-2">
-        <p className="text-sm font-semibold text-[#263238] dark:text-[#e6eeeb]">
-          {isDragActive ? "Drop the log file" : "Drop a log file or browse"}
-        </p>
-        <div className="flex items-center justify-center gap-2 text-xs text-[#68757d] dark:text-[#9eaaaf]">
-          <FileText className="h-4 w-4" />
-          <span>.log and .txt</span>
-        </div>
-      </div>
-    </motion.div>
-  );
-}
-
-function DeterminingState({ logType }: { logType: string }) {
-  return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      className="relative z-10 flex min-h-[172px] flex-col items-center justify-center space-y-5"
-    >
-      <div className="flex items-center justify-center gap-3">
-        <Loader2 className="h-5 w-5 animate-spin text-[#247a7a] dark:text-[#65c5bd]" />
-        <p className="text-sm font-semibold text-[#263238] dark:text-[#e6eeeb]">
-          Identifying log format...
-        </p>
-      </div>
-      {logType && (
-        <motion.div
-          initial={{ opacity: 0, y: 6 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="status-pill status-pill-ok"
-        >
-          <CheckCircle2 className="h-3.5 w-3.5" />
-          {logType}
-        </motion.div>
-      )}
-    </motion.div>
-  );
-}
+export default LogUploader;
