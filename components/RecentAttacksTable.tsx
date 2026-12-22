@@ -14,6 +14,7 @@ import type { AttackEvent } from "@/lib/types";
 
 interface RecentAttacksTableProps {
   data: AttackEvent[];
+  onInspectIp?: (ip: string) => void;
   className?: string;
 }
 
@@ -21,6 +22,7 @@ const PAGE_SIZE = 8;
 
 export function RecentAttacksTable({
   data,
+  onInspectIp,
   className = "",
 }: RecentAttacksTableProps) {
   const [search, setSearch] = useState("");
@@ -184,7 +186,18 @@ export function RecentAttacksTable({
                       </span>
                     </td>
                     <td className="px-2 py-2.5 font-mono text-xs">
-                      {event.ipAddress}
+                      {onInspectIp ? (
+                        <button
+                          type="button"
+                          onClick={() => onInspectIp(event.ipAddress)}
+                          className="link text-left"
+                          title={`Inspect ${event.ipAddress}`}
+                        >
+                          {event.ipAddress}
+                        </button>
+                      ) : (
+                        event.ipAddress
+                      )}
                     </td>
                     <td className="px-2 py-2.5 text-xs">
                       {event.method && (

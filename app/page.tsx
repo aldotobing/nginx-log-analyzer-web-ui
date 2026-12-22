@@ -15,6 +15,7 @@ import {
   Loader2,
   Radio,
   RotateCw,
+  ShieldCheck,
   Upload,
   Wifi,
 } from "lucide-react";
@@ -23,6 +24,7 @@ import { DarkModeToggle } from "@/components/DarkModeToggle";
 import { LiveDashboard } from "@/components/LiveDashboard";
 import { LogUploader } from "@/components/LogUploader";
 import { formatNumber } from "@/lib/format";
+import { clearFiltersFromUrl } from "@/lib/url-state";
 import type { LogData, ParsedLogLine, ParsedLogResult } from "@/lib/types";
 
 type Analysis =
@@ -92,6 +94,7 @@ export default function Home() {
     setAnalysis(null);
     setWsUrl("");
     setIntakeError(null);
+    clearFiltersFromUrl();
   };
 
   if (!isLoaded) {
@@ -104,7 +107,7 @@ export default function Home() {
 
   return (
     <div className="flex min-h-screen flex-col bg-[var(--app-bg)] text-[var(--app-text)]">
-      <header className="sticky top-0 z-40 border-b border-[var(--app-border)] bg-[var(--app-bg)]">
+      <header className="app-header sticky top-0 z-40 border-b border-[var(--app-border)]">
         <div className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
           <div className="flex min-w-0 items-center gap-2.5">
             <div className="icon-tile">
@@ -168,13 +171,20 @@ export default function Home() {
         ) : (
           <div className="space-y-5">
             <div>
-              <p className="eyebrow">Workspace</p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="eyebrow">Workspace</p>
+                <span className="pill pill-ok">
+                  <ShieldCheck className="h-3.5 w-3.5" />
+                  Parsed locally in your browser
+                </span>
+              </div>
               <h1 className="mt-1 text-2xl font-semibold tracking-tight">
                 Analyze HTTP access logs
               </h1>
               <p className="mt-2 max-w-2xl text-sm leading-6 app-muted">
-                Upload a log file, fetch one from a URL, or connect to a live
-                WebSocket stream. Parsing runs entirely in your browser.
+                Upload one or more log files, fetch one from a URL, or connect
+                to a live WebSocket stream. Parsing runs entirely in your
+                browser.
               </p>
             </div>
 

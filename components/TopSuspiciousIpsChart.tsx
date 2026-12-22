@@ -1,34 +1,23 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { AlertTriangle } from "lucide-react";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "./ui/dialog";
-import { attackPillClass } from "@/lib/attack-styles";
+import { useMemo } from "react";
+import { AlertTriangle, Eye } from "lucide-react";
 import { formatLogTime, formatNumber } from "@/lib/format";
-import type { ParsedLogLine, SuspiciousIpInfo } from "@/lib/types";
+import type { SuspiciousIpInfo } from "@/lib/types";
 
 interface TopSuspiciousIpsChartProps {
   data: Record<string, SuspiciousIpInfo>;
-  parsedLines: ParsedLogLine[];
+  onInspect?: (ip: string) => void;
   className?: string;
 }
 
 const MAX_VISIBLE_IPS = 6;
-const MAX_DIALOG_ROWS = 200;
 
 export function TopSuspiciousIpsChart({
   data,
-  parsedLines,
+  onInspect,
   className = "",
 }: TopSuspiciousIpsChartProps) {
-  const [selectedIp, setSelectedIp] = useState<string | null>(null);
-
   const sortedIps = useMemo(
     () =>
       Object.entries(data).sort(
@@ -37,17 +26,7 @@ export function TopSuspiciousIpsChart({
     [data]
   );
 
-  const attackLogs = useMemo(() => {
-    if (!selectedIp) return [];
-    return parsedLines
-      .filter((line) => line.ipAddress === selectedIp && line.attackType)
-      .slice()
-      .reverse();
-  }, [parsedLines, selectedIp]);
-
   const visibleIps = sortedIps.slice(0, MAX_VISIBLE_IPS);
-  const displayedLogs = attackLogs.slice(0, MAX_DIALOG_ROWS);
-  const selectedDetails = selectedIp ? data[selectedIp] : undefined;
 
   return (
     <section className={`panel overflow-hidden ${className}`}>
@@ -59,8 +38,8 @@ export function TopSuspiciousIpsChart({
           <div>
             <h2 className="text-base font-semibold">Suspicious IPs</h2>
             <p className="mt-0.5 text-xs leading-5 app-muted">
-              Client IPs with detected attack attempts. Open one to inspect its
-              attack log.
+              Client IPs with detected attack attempts. Inspect one to review
+              its request history, attack mix, and client signature.
             </p>
           </div>
         </div>
@@ -98,9 +77,11 @@ export function TopSuspiciousIpsChart({
                   <button
                     type="button"
                     className="btn btn-sm shrink-0 self-start sm:self-auto"
-                    onClick={() => setSelectedIp(ip)}
+                    onClick={() => onInspect?.(ip)}
+                    disabled={!onInspect}
                   >
-                    View attacks
+                    <Eye className="h-3.5 w-3.5" />
+                    Inspect IP
                   </button>
                 </li>
               ))}
@@ -114,90 +95,6 @@ export function TopSuspiciousIpsChart({
           </>
         )}
       </div>
-
-      <Dialog
-        open={selectedIp !== null}
-        onOpenChange={(open) => {
-          if (!open) setSelectedIp(null);
-        }}
-      >
-        <DialogContent className="max-w-3xl border-line bg-[var(--app-surface)] text-[var(--app-text)]">
-          <DialogHeader>
-            <DialogTitle className="break-all pr-8 font-mono text-base">
-              {selectedIp}
-            </DialogTitle>
-            <DialogDescription>
-              {selectedDetails
-                ? `${formatNumber(selectedDetails.attackCount)} detected attack request(s), latest first.`
-                : "Detected attack requests, latest first."}
-            </DialogDescription>
-          </DialogHeader>
-
-          {displayedLogs.length === 0 ? (
-            <p className="py-10 text-center text-sm app-muted">
-              No attack requests found for this IP.
-            </p>
-          ) : (
-            <div className="custom-scrollbar max-h-[55vh] overflow-auto rounded-md border border-[var(--app-border)]">
-              <table className="w-full text-left text-xs">
-                <thead className="sticky top-0 bg-subtle">
-                  <tr>
-                    <th className="px-3 py-2 font-semibold app-muted">Time</th>
-                    <th className="px-3 py-2 font-semibold app-muted">
-                      Request
-                    </th>
-                    <th className="px-3 py-2 font-semibold app-muted">
-                      Status
-                    </th>
-                    <th className="px-3 py-2 font-semibold app-muted">Type</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {displayedLogs.map((log, index) => (
-                    <tr
-                      key={`${log.timestamp}-${log.path}-${index}`}
-                      className="border-t border-[var(--app-border)] align-top"
-                    >
-                      <td
-                        className="whitespace-nowrap px-3 py-2 app-muted"
-                        title={log.timestamp}
-                      >
-                        {formatLogTime(log.timestamp)}
-                      </td>
-                      <td className="px-3 py-2">
-                        <span className="font-mono font-semibold">
-                          {log.method}
-                        </span>{" "}
-                        <span
-                          className="break-all font-mono app-muted"
-                          title={log.fullPath || log.path}
-                        >
-                          {log.path}
-                        </span>
-                      </td>
-                      <td className="px-3 py-2 font-mono">{log.status}</td>
-                      <td className="px-3 py-2">
-                        {log.attackType && (
-                          <span className={attackPillClass(log.attackType)}>
-                            {log.attackType}
-                          </span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-
-          {attackLogs.length > MAX_DIALOG_ROWS && (
-            <p className="text-xs app-muted">
-              Showing latest {MAX_DIALOG_ROWS} of {attackLogs.length} attack
-              requests.
-            </p>
-          )}
-        </DialogContent>
-      </Dialog>
     </section>
   );
 }

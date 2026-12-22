@@ -71,6 +71,42 @@ function detectLogFormat(content: string): DetectedFormat | null {
   return { format: "apache", label: "HTTP access log" };
 }
 
+async function decompressGzip(data: ArrayBuffer): Promise<string> {
+  if (typeof DecompressionStream === "undefined") {
+    throw new Error(
+      "Gzip files are not supported in this browser. Decompress the file or use a current browser."
+    );
+  }
+  try {
+    const stream = new Blob([data])
+      .stream()
+      .pipeThrough(new DecompressionStream("gzip"));
+    return await new Response(stream).text();
+  } catch {
+    throw new Error("The gzip file could not be decompressed.");
+  }
+}
+
+function isGzipFile(file: File): boolean {
+  return (
+    /\.gz$/i.test(file.name) ||
+    file.type === "application/gzip" ||
+    file.type === "application/x-gzip"
+  );
+}
+
+async function readFileContent(file: File): Promise<string> {
+  if (!isGzipFile(file)) return file.text();
+  return decompressGzip(await file.arrayBuffer());
+}
+
+function formatSourceLabel(names: string[]): string {
+  if (names.length === 1) return names[0] ?? "log file";
+  const shown = names.slice(0, 2).join(", ");
+  const extra = names.length > 2 ? ` +${names.length - 2} more` : "";
+  return `${names.length} files: ${shown}${extra}`;
+}
+
 export function LogUploader({ onLogParsed }: LogUploaderProps) {
   const [activeTab, setActiveTab] = useState<"file" | "url">("file");
   const [isProcessing, setIsProcessing] = useState(false);
@@ -85,12 +121,15 @@ export function LogUploader({ onLogParsed }: LogUploaderProps) {
   const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
+    const runId = runIdRef;
+    const worker = workerRef;
+    const abort = abortRef;
     return () => {
-      runIdRef.current++;
-      workerRef.current?.terminate();
-      workerRef.current = null;
-      abortRef.current?.abort();
-      abortRef.current = null;
+      runId.current++;
+      worker.current?.terminate();
+      worker.current = null;
+      abort.current?.abort();
+      abort.current = null;
     };
   }, []);
 
@@ -170,18 +209,30 @@ export function LogUploader({ onLogParsed }: LogUploaderProps) {
     [onLogParsed]
   );
 
-  const handleFile = useCallback(
-    (file: File) => {
+  const handleFiles = useCallback(
+    (files: File[]) => {
+      const selected = files.filter(Boolean);
+      if (selected.length === 0) return;
       const runId = ++runIdRef.current;
       resetRunState();
       setErrorMessage("");
       setIsProcessing(true);
       setStage("reading");
 
-      file
-        .text()
-        .then((content) => {
+      Promise.all(
+        selected.map(async (file) => {
+          try {
+            return { name: file.name, content: await readFileContent(file) };
+          } catch (error) {
+            const reason =
+              error instanceof Error ? error.message : "Unable to read file.";
+            throw new Error(`${file.name}: ${reason}`);
+          }
+        })
+      )
+        .then((parts) => {
           if (runIdRef.current !== runId) return;
+          const content = parts.map((part) => part.content).join("\n");
 
           if (!content.trim()) {
             setErrorMessage("The selected file is empty.");
@@ -193,18 +244,27 @@ export function LogUploader({ onLogParsed }: LogUploaderProps) {
           const detected = detectLogFormat(content);
           if (!detected) {
             setErrorMessage(
-              "This file does not look like a supported HTTP access log."
+              "These files do not look like supported HTTP access logs."
             );
             setIsProcessing(false);
             setStage("idle");
             return;
           }
 
-          startParsing(content, detected, file.name, runId);
+          startParsing(
+            content,
+            detected,
+            formatSourceLabel(parts.map((part) => part.name)),
+            runId
+          );
         })
-        .catch(() => {
+        .catch((error: unknown) => {
           if (runIdRef.current !== runId) return;
-          setErrorMessage("Could not read the selected file.");
+          setErrorMessage(
+            error instanceof Error
+              ? error.message
+              : "Could not read the selected files."
+          );
           setIsProcessing(false);
           setStage("idle");
         });
@@ -214,15 +274,14 @@ export function LogUploader({ onLogParsed }: LogUploaderProps) {
 
   const onDrop = useCallback(
     (acceptedFiles: File[]) => {
-      const file = acceptedFiles[0];
-      if (file) handleFile(file);
+      if (acceptedFiles.length > 0) handleFiles(acceptedFiles);
     },
-    [handleFile]
+    [handleFiles]
   );
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     onDrop,
-    multiple: false,
+    multiple: true,
     disabled: isProcessing,
   });
 
@@ -257,7 +316,17 @@ export function LogUploader({ onLogParsed }: LogUploaderProps) {
         throw new Error(`Server responded with status ${response.status}.`);
       }
 
-      const content = await response.text();
+      const contentType = (
+        response.headers.get("content-type") || ""
+      ).toLowerCase();
+      const urlPath = trimmedUrl.replace(/[?#].*$/, "");
+      const isGzip =
+        /\.gz$/i.test(urlPath) ||
+        contentType.includes("gzip") ||
+        contentType.includes("x-gzip");
+      const content = isGzip
+        ? await decompressGzip(await response.arrayBuffer())
+        : await response.text();
       if (runIdRef.current !== runId) return;
 
       if (!content.trim()) {
@@ -355,11 +424,11 @@ export function LogUploader({ onLogParsed }: LogUploaderProps) {
               </div>
               <p className="mt-3 text-sm font-semibold">
                 {isDragActive
-                  ? "Drop the log file"
-                  : "Drop a log file or browse"}
+                  ? "Drop the log files"
+                  : "Drop log files or browse"}
               </p>
               <p className="mt-1 text-xs app-muted">
-                .log or .txt · HTTP access logs
+                .log, .txt, or .gz · multiple files supported
               </p>
             </>
           )}
@@ -396,7 +465,8 @@ export function LogUploader({ onLogParsed }: LogUploaderProps) {
             Fetch and analyze
           </button>
           <p className="text-xs leading-5 app-muted">
-            The server must allow cross-origin requests (CORS).
+            The server must allow cross-origin requests (CORS). Plain and
+            gzip-compressed logs are supported.
           </p>
         </form>
       )}

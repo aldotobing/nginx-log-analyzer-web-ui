@@ -15,6 +15,7 @@ export function DataQualityPanel({
 }: DataQualityPanelProps) {
   const parseErrors =
     diagnostics.malformedLines + diagnostics.unsupportedMethodLines;
+  const droppedLines = diagnostics.droppedLines ?? 0;
   const hasErrors = parseErrors > 0 || diagnostics.totalLines === 0;
 
   const metrics = [
@@ -39,6 +40,15 @@ export function DataQualityPanel({
       value: formatNumber(diagnostics.ignoredBlankLines),
       tone: "app-muted",
     },
+    ...(droppedLines > 0
+      ? [
+          {
+            label: "Aged out (live cap)",
+            value: formatNumber(droppedLines),
+            tone: "text-warn",
+          },
+        ]
+      : []),
   ];
 
   return (
@@ -62,17 +72,25 @@ export function DataQualityPanel({
             </p>
           </div>
         </div>
-        {parseErrors === 0 && diagnostics.totalLines > 0 ? (
-          <span className="pill pill-ok">No parse errors</span>
-        ) : (
+        {parseErrors > 0 ? (
           <span className="pill pill-danger">
             {formatPercent(parseErrors, diagnostics.totalLines)} rejected
           </span>
+        ) : droppedLines > 0 ? (
+          <span className="pill pill-warn">
+            {formatNumber(droppedLines)} aged out
+          </span>
+        ) : (
+          <span className="pill pill-ok">No parse errors</span>
         )}
       </div>
 
       <div className="panel-body space-y-4">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div
+          className={`grid gap-3 sm:grid-cols-2 ${
+            droppedLines > 0 ? "lg:grid-cols-5" : "lg:grid-cols-4"
+          }`}
+        >
           {metrics.map((metric) => (
             <div
               key={metric.label}
@@ -94,6 +112,8 @@ export function DataQualityPanel({
           {formatNumber(diagnostics.totalLines)} non-blank input lines were
           checked. Malformed lines and unsupported HTTP methods are skipped
           rather than guessed; blank lines are ignored.
+          {droppedLines > 0 &&
+            " Older live lines beyond the browser retention cap are counted separately as aged out."}
         </p>
 
         {diagnostics.sampleInvalidLines.length > 0 && (

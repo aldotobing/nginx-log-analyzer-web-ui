@@ -16,6 +16,7 @@ import {
   formatPercent,
 } from "@/lib/format";
 import { filterParsedLines } from "@/lib/log-aggregator";
+import { downloadTextFile, fileStamp } from "@/lib/browser-utils";
 import type { Filters, LogData, ParsedLogLine } from "@/lib/types";
 
 interface ReportActionsProps {
@@ -36,24 +37,6 @@ function markdownCell(value: unknown): string {
   return String(value ?? "")
     .replace(/\|/g, "\\|")
     .replace(/\r?\n/g, " ");
-}
-
-function downloadFile(filename: string, content: string, type: string): void {
-  const blob = new Blob([content], { type });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = filename;
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-function fileStamp(): string {
-  const now = new Date();
-  const pad = (value: number) => String(value).padStart(2, "0");
-  return `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`;
 }
 
 function buildCsv(lines: ParsedLogLine[]): string {
@@ -215,7 +198,7 @@ export function ReportActions({
       exportedRequestLines: filteredLines.length,
       summary: data,
     };
-    downloadFile(
+    downloadTextFile(
       `http-log-report-${fileStamp()}.json`,
       JSON.stringify(payload, null, 2),
       "application/json;charset=utf-8"
@@ -223,7 +206,7 @@ export function ReportActions({
   };
 
   const exportCsv = () => {
-    downloadFile(
+    downloadTextFile(
       `http-log-requests-${fileStamp()}.csv`,
       buildCsv(filteredLines),
       "text/csv;charset=utf-8"
@@ -231,7 +214,7 @@ export function ReportActions({
   };
 
   const exportMarkdown = () => {
-    downloadFile(
+    downloadTextFile(
       `http-log-report-${fileStamp()}.md`,
       buildMarkdown(data, filters, sourceLabel, filteredLines.length),
       "text/markdown;charset=utf-8"

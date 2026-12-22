@@ -1,3 +1,5 @@
+import type { ClientType } from "./types";
+
 const MONTHS: Record<string, number> = {
   jan: 0,
   feb: 1,
@@ -95,6 +97,27 @@ const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const HEX_ID_PATTERN = /^[0-9a-f]{8,}$/i;
 const NUMERIC_ID_PATTERN = /^\d+$/;
+
+const BOT_UA_PATTERN =
+  /(?:bot|crawler|spider|slurp|bingpreview|facebookexternalhit|twitterbot|linkedinbot|discordbot|slackbot|whatsapp|telegrambot|google-inspectiontool|petalbot|yandex|baiduspider|duckduckbot|applebot|semrush|ahrefs|mj12bot|dotbot|bytespider|gptbot|claudebot|ccbot|anthropic|embeddings)/i;
+
+const TOOL_UA_PATTERN =
+  /(?:curl|wget|python-requests|python-urllib|httpx|aiohttp|go-http-client|java\/|okhttp|apache-httpclient|axios|node-fetch|undici|libwww|scrapy|httpie|postmanruntime|insomnia|powershell|winhttp|headlesschrome|phantomjs|selenium|playwright|puppeteer|sqlmap|nikto|nmap|masscan|zgrab|nuclei|dirbuster|gobuster|ffuf|wpscan|hydra|deno\/|bun\/|ruby|php\/|guzzlehttp|restsharp|reqwest|libcurl|faraday|httparty|typhoeus)/i;
+
+const DART_UA_PATTERN = /(?:dart\/|dart:io|flutter)/i;
+
+const BROWSER_UA_PATTERN =
+  /(?:mozilla\/|applewebkit|gecko\/|chrome\/|safari\/|firefox\/|edg\/|opr\/)/i;
+
+export function classifyUserAgent(userAgent: string): ClientType {
+  const value = (userAgent || "").trim();
+  if (!value || value === "-") return "unknown";
+  if (BOT_UA_PATTERN.test(value)) return "bot";
+  if (DART_UA_PATTERN.test(value)) return "dart";
+  if (TOOL_UA_PATTERN.test(value)) return "tool";
+  if (BROWSER_UA_PATTERN.test(value)) return "browser";
+  return "unknown";
+}
 
 export function normalizePath(path: string): string {
   let value = (path || "/").split("?")[0].split("#")[0].trim();

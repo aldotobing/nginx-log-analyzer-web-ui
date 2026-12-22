@@ -1,6 +1,6 @@
 "use client";
 
-import type { LucideIcon } from "lucide-react";
+import { Eye, type LucideIcon } from "lucide-react";
 import { formatNumber, formatPercent } from "@/lib/format";
 
 export type BarListTone = "teal" | "danger" | "warn" | "violet";
@@ -20,6 +20,7 @@ interface BarListProps {
   total?: number;
   selectedValue?: string | null;
   onSelect?: (value: string) => void;
+  onInspect?: (value: string) => void;
   mono?: boolean;
   maxItems?: number;
   emptyMessage?: string;
@@ -41,6 +42,7 @@ export function BarList({
   total,
   selectedValue,
   onSelect,
+  onInspect,
   mono = false,
   maxItems = 10,
   emptyMessage = "No data available.",
@@ -113,20 +115,37 @@ export function BarList({
 
               return (
                 <li key={item.label}>
-                  {onSelect ? (
-                    <button
-                      type="button"
-                      onClick={() => onSelect(item.label)}
-                      aria-pressed={selected}
-                      className={`row-hover block w-full rounded-md px-2 py-2 text-left transition-colors ${
-                        selected ? "row-selected" : ""
-                      }`}
-                    >
-                      {content}
-                    </button>
-                  ) : (
-                    <div className="px-2 py-2">{content}</div>
-                  )}
+                  <div
+                    className={`flex items-center gap-1 rounded-md ${
+                      selected && !onSelect ? "row-selected" : ""
+                    }`}
+                  >
+                    {onSelect ? (
+                      <button
+                        type="button"
+                        onClick={() => onSelect(item.label)}
+                        aria-pressed={selected}
+                        className={`row-hover min-w-0 flex-1 rounded-md px-2 py-2 text-left transition-colors ${
+                          selected ? "row-selected" : ""
+                        }`}
+                      >
+                        {content}
+                      </button>
+                    ) : (
+                      <div className="min-w-0 flex-1 px-2 py-2">{content}</div>
+                    )}
+                    {onInspect && (
+                      <button
+                        type="button"
+                        onClick={() => onInspect(item.label)}
+                        className="btn btn-sm shrink-0 px-2"
+                        aria-label={`Inspect ${item.label}`}
+                        title="Inspect client activity"
+                      >
+                        <Eye className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
                 </li>
               );
             })}

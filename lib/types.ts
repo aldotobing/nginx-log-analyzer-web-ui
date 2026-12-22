@@ -83,6 +83,53 @@ export interface ParseDiagnostics {
   unsupportedMethodLines: number;
   ignoredBlankLines: number;
   sampleInvalidLines: string[];
+  droppedLines?: number;
+}
+
+export type ClientType = "browser" | "dart" | "bot" | "tool" | "unknown";
+
+export interface ClientMix {
+  browser: number;
+  dart: number;
+  bot: number;
+  tool: number;
+  unknown: number;
+  topAgents: Record<string, { requests: number; type: ClientType }>;
+}
+
+export type ThreatSeverity = "high" | "medium" | "low";
+
+export interface ThreatSignal {
+  id: string;
+  severity: ThreatSeverity;
+  title: string;
+  description: string;
+  metric: string;
+  filterKey?: FilterKey;
+  filterValue?: string;
+  inspectIp?: string;
+}
+
+export interface PeriodMetrics {
+  totalRequests: number;
+  uniqueIPs: number;
+  totalAttackAttempts: number;
+  clientErrors: number;
+  serverErrors: number;
+  averageLatencyMs: number | null;
+  p95LatencyMs: number | null;
+}
+
+export interface PeriodWindow {
+  startMs: number;
+  endMs: number;
+  metrics: PeriodMetrics;
+}
+
+export interface PeriodComparisonResult {
+  current: PeriodWindow | null;
+  previous: PeriodWindow | null;
+  message?: string;
 }
 
 export interface LogData {
@@ -107,6 +154,8 @@ export interface LogData {
   suspiciousIps: Record<string, SuspiciousIpInfo>;
   recentAttacks: AttackEvent[];
   parseDiagnostics: ParseDiagnostics;
+  clientMix: ClientMix;
+  threatSignals: ThreatSignal[];
 }
 
 export interface ParsedLogResult {

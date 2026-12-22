@@ -11,6 +11,7 @@ interface TopIpAddressesChartProps {
   className?: string;
   activeFilter?: string | null;
   onToggle?: (ip: string) => void;
+  onInspect?: (ip: string) => void;
 }
 
 export function TopIpAddressesChart({
@@ -20,6 +21,7 @@ export function TopIpAddressesChart({
   className = "",
   activeFilter,
   onToggle,
+  onInspect,
 }: TopIpAddressesChartProps) {
   const items = Object.entries(data).map(([ip, count]) => {
     const suspicious = Boolean(suspiciousIps[ip]);
@@ -36,12 +38,13 @@ export function TopIpAddressesChart({
   return (
     <BarList
       title="Top IP addresses"
-      description="Request volume by client IP. Click an IP to filter."
+      description="Request volume by client IP. Click to filter or inspect a client."
       icon={MapPin}
       items={items}
       total={totalRequests}
       selectedValue={activeFilter}
       onSelect={onToggle}
+      onInspect={onInspect}
       mono
       maxItems={8}
       emptyMessage="No IP address data."

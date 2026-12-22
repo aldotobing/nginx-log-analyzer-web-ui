@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Filter, X } from "lucide-react";
 import { RequestStats } from "./RequestStats";
 import { HttpMethodsChart } from "./HttpMethodsChart";
@@ -16,7 +16,15 @@ import { TimeRangeControl } from "./TimeRangeControl";
 import { EndpointDiagnostics } from "./EndpointDiagnostics";
 import { DataQualityPanel } from "./DataQualityPanel";
 import { ReportActions } from "./ReportActions";
+import { ReportNav } from "./ReportNav";
+import { ThreatSignalsPanel } from "./ThreatSignalsPanel";
+import { ClientInsightsPanel } from "./ClientInsightsPanel";
+import { SecurityResponsePanel } from "./SecurityResponsePanel";
+import { IpInspectorDialog } from "./IpInspectorDialog";
+import { PeriodComparisonPanel } from "./PeriodComparisonPanel";
 import { aggregateLogData } from "@/lib/log-aggregator";
+import { comparePeriods } from "@/lib/period-comparison";
+import { readFiltersFromUrl, writeFiltersToUrl } from "@/lib/url-state";
 import { formatDateTime } from "@/lib/format";
 import type {
   FilterKey,
@@ -99,7 +107,18 @@ export function Dashboard({
   parsedLines,
   sourceLabel,
 }: DashboardProps) {
-  const [filters, setFilters] = useState<Filters>({});
+  const [filters, setFilters] = useState<Filters>(() =>
+    readFiltersFromUrl()
+  );
+  const [selectedIp, setSelectedIp] = useState<string | null>(null);
+
+  useEffect(() => {
+    writeFiltersToUrl(filters);
+  }, [filters]);
+
+  const handleInspectIp = useCallback((ip: string) => {
+    setSelectedIp(ip);
+  }, []);
 
   const toggleFilter = useCallback((key: FilterKey, value: string) => {
     setFilters((prev) => {
@@ -154,6 +173,11 @@ export function Dashboard({
     );
   }, [filters, hasActiveFilters, parsedLines, initialLogData]);
 
+  const periodComparison = useMemo(
+    () => comparePeriods(parsedLines, filters, initialLogData?.timeRange ?? null),
+    [parsedLines, filters, initialLogData?.timeRange]
+  );
+
   if (!initialLogData || !filteredData) {
     return (
       <div className="panel flex min-h-[240px] items-center justify-center p-6">
@@ -180,31 +204,23 @@ export function Dashboard({
   const suspiciousIpCount = Object.keys(suspiciousIps).length;
   const parseDiagnostics =
     filteredData.parseDiagnostics ?? initialLogData.parseDiagnostics;
+  const threatSignals = filteredData.threatSignals ?? [];
+  const clientMix = filteredData.clientMix ?? {
+    browser: 0,
+    dart: 0,
+    bot: 0,
+    tool: 0,
+    unknown: 0,
+    topAgents: {},
+  };
 
   return (
     <div className="space-y-6">
-      <div className="no-print flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <nav
-          aria-label="Report sections"
-          className="flex flex-wrap gap-2"
-        >
-          {SECTIONS.map((section) => (
-            <a key={section.id} href={`#${section.id}`} className="chip">
-              {section.label}
-            </a>
-          ))}
-        </nav>
-        {hasActiveFilters && (
-          <button
-            type="button"
-            className="btn btn-sm self-start"
-            onClick={clearFilters}
-          >
-            <X className="h-3.5 w-3.5" />
-            Clear all filters
-          </button>
-        )}
-      </div>
+      <ReportNav
+        sections={SECTIONS}
+        hasActiveFilters={hasActiveFilters}
+        onClearFilters={clearFilters}
+      />
 
       {hasActiveFilters && (
         <div className="panel flex flex-wrap items-center gap-2 px-3 py-2.5">
@@ -266,13 +282,19 @@ export function Dashboard({
           filters={filters}
           onChange={setFilterValue}
         />
+        <ThreatSignalsPanel
+          signals={threatSignals}
+          onFilter={setFilterValue}
+          onInspectIp={handleInspectIp}
+        />
         <TrafficOverTimeChart data={timeline} bucketMs={bucketMs} />
+        <PeriodComparisonPanel result={periodComparison} />
       </section>
 
       <section id="security" className="scroll-mt-header space-y-4">
         <SectionHeading
           title="Security"
-          description="Attack signatures, suspicious IPs, and recent events."
+          description="Attack signatures, suspicious IPs, recent events, and response rules."
         />
         <div className="grid gap-4 lg:grid-cols-2">
           <AttackDistributionChart
@@ -283,10 +305,18 @@ export function Dashboard({
           />
           <TopSuspiciousIpsChart
             data={suspiciousIps}
-            parsedLines={parsedLines}
+            onInspect={handleInspectIp}
           />
         </div>
-        <RecentAttacksTable data={recentAttacks} />
+        <RecentAttacksTable
+          data={recentAttacks}
+          onInspectIp={handleInspectIp}
+        />
+        <SecurityResponsePanel
+          suspiciousIps={suspiciousIps}
+          sourceLabel={sourceLabel}
+          onInspectIp={handleInspectIp}
+        />
       </section>
 
       <section id="requests" className="scroll-mt-header space-y-4">
@@ -322,7 +352,7 @@ export function Dashboard({
       <section id="sources" className="scroll-mt-header space-y-4">
         <SectionHeading
           title="Sources"
-          description="Top client IPs, requested paths, and referrers."
+          description="Top client IPs, requested paths, referrers, and user-agent mix."
         />
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
           <TopIpAddressesChart
@@ -331,6 +361,7 @@ export function Dashboard({
             totalRequests={requestStats.totalRequests}
             activeFilter={filters.ipAddress}
             onToggle={(ip) => toggleFilter("ipAddress", ip)}
+            onInspect={handleInspectIp}
           />
           <TopRequestedUrlsChart
             data={topRequestedUrls}
@@ -345,7 +376,18 @@ export function Dashboard({
             onToggle={(referrer) => toggleFilter("referer", referrer)}
           />
         </div>
+        <ClientInsightsPanel data={clientMix} />
       </section>
+
+      <IpInspectorDialog
+        ip={selectedIp}
+        parsedLines={parsedLines}
+        onOpenChange={(open) => {
+          if (!open) setSelectedIp(null);
+        }}
+        onFilterByIp={(ip) => setFilterValue("ipAddress", ip)}
+        activeFilter={filters.ipAddress}
+      />
     </div>
   );
 }

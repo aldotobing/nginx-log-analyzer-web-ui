@@ -7,10 +7,19 @@ import {
   useState,
   type FormEvent,
 } from "react";
-import { Eye, EyeOff, Loader2, Wifi, WifiOff, XCircle } from "lucide-react";
+import {
+  Eye,
+  EyeOff,
+  Loader2,
+  Trash2,
+  Wifi,
+  WifiOff,
+  XCircle,
+} from "lucide-react";
 import { Dashboard } from "./Dashboard";
 import { classifyAttackBehavior } from "@/lib/behavior";
 import { aggregateLogData } from "@/lib/log-aggregator";
+import { formatNumber } from "@/lib/format";
 import type {
   LogData,
   ParsedLogLine,
@@ -41,8 +50,10 @@ const createEmptyDiagnostics = (): ParseDiagnostics => ({
   unsupportedMethodLines: 0,
   ignoredBlankLines: 0,
   sampleInvalidLines: [],
+  droppedLines: 0,
 });
 
+export const LIVE_RETENTION_LINES = 50_000;
 const MAX_RECONNECT_ATTEMPTS = 5;
 const BASE_RECONNECT_DELAY = 2000;
 const MAX_RECONNECT_DELAY = 30000;
@@ -281,7 +292,13 @@ export function LiveDashboard({ wsUrl: initialWsUrl }: LiveDashboardProps) {
       if (pendingLinesRef.current.length === 0) return;
       const nextLines = pendingLinesRef.current;
       pendingLinesRef.current = [];
-      const snapshot = [...linesRef.current, ...nextLines];
+      let snapshot = [...linesRef.current, ...nextLines];
+      if (snapshot.length > LIVE_RETENTION_LINES) {
+        const dropped = snapshot.length - LIVE_RETENTION_LINES;
+        snapshot = snapshot.slice(dropped);
+        diagnosticsRef.current.droppedLines =
+          (diagnosticsRef.current.droppedLines ?? 0) + dropped;
+      }
       const classified = classifyAttackBehavior(snapshot);
       linesRef.current = classified;
       setParsedLines(classified);
@@ -369,6 +386,7 @@ export function LiveDashboard({ wsUrl: initialWsUrl }: LiveDashboardProps) {
     status === "connected" ||
     status === "connecting" ||
     status === "reconnecting";
+  const droppedLines = logData?.parseDiagnostics.droppedLines ?? 0;
 
   const statusTitle =
     status === "connected"
@@ -469,6 +487,28 @@ export function LiveDashboard({ wsUrl: initialWsUrl }: LiveDashboardProps) {
               Reconnect
             </button>
           </form>
+        )}
+
+        {(parsedLines.length > 0 || droppedLines > 0) && (
+          <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[var(--app-border)] pt-3">
+            <span className="pill">
+              {formatNumber(parsedLines.length)} /{" "}
+              {formatNumber(LIVE_RETENTION_LINES)} lines retained
+            </span>
+            {droppedLines > 0 && (
+              <span className="pill pill-warn">
+                {formatNumber(droppedLines)} older lines aged out
+              </span>
+            )}
+            <button
+              type="button"
+              className="btn btn-sm ml-auto"
+              onClick={resetLiveData}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              Clear buffer
+            </button>
+          </div>
         )}
       </section>
 

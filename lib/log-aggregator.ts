@@ -1,5 +1,8 @@
-import { normalizePath, parseTimestampMs } from "./log-utils";
+import { classifyUserAgent, normalizePath, parseTimestampMs } from "./log-utils";
+import { BRUTE_FORCE_THRESHOLD, PATH_SCAN_THRESHOLD, isLoginPath } from "./behavior";
 import type {
+  ClientMix,
+  ClientType,
   EndpointStats,
   Filters,
   LogData,
@@ -8,6 +11,8 @@ import type {
   RequestTimingStats,
   StatusCodeCounts,
   SuspiciousIpInfo,
+  ThreatSeverity,
+  ThreatSignal,
   TimelinePoint,
 } from "./types";
 
@@ -80,6 +85,19 @@ function percentile(sorted: number[], ratio: number): number {
     Math.max(0, Math.ceil(ratio * sorted.length) - 1)
   );
   return sorted[index];
+}
+
+function topCountEntry(counts: Record<string, number>): [string, number] | null {
+  let top: [string, number] | null = null;
+  for (const entry of Object.entries(counts)) {
+    if (!top || entry[1] > top[1]) top = entry;
+  }
+  return top;
+}
+
+function formatShare(count: number, total: number): string {
+  if (total <= 0) return "0%";
+  return `${Math.round((count / total) * 100)}%`;
 }
 
 function matchesFilters(line: ParsedLogLine, filters: Filters): boolean {
@@ -214,6 +232,24 @@ export const aggregateLogData = (
 
   const endpointAccumulators = new Map<string, EndpointAccumulator>();
   const allTimings: number[] = [];
+  const clientMix: ClientMix = {
+    browser: 0,
+    dart: 0,
+    bot: 0,
+    tool: 0,
+    unknown: 0,
+    topAgents: {},
+  };
+  const agentCounts = new Map<string, { requests: number; type: ClientType }>();
+  const bruteForceByIp: Record<string, number> = {};
+  const pathScanningByIp: Record<string, number> = {};
+  const failedLoginByIp: Record<string, number> = {};
+  const failedLoginIps = new Set<string>();
+  let bruteForceTotal = 0;
+  let pathScanningTotal = 0;
+  let failedLoginTotal = 0;
+  let serverErrorCount = 0;
+  let automationCount = 0;
 
   const initIpStats = (ip: string): void => {
     if (stats.ipStats.requestCounts[ip] !== undefined) return;
@@ -262,6 +298,23 @@ export const aggregateLogData = (
     if (userAgent) {
       stats.ipStats.userAgents[ipAddress].add(userAgent);
     }
+
+    const normalizedUserAgent = (userAgent || "").trim();
+    const clientType = classifyUserAgent(normalizedUserAgent);
+    clientMix[clientType]++;
+    if (clientType === "bot" || clientType === "tool") automationCount++;
+    if (normalizedUserAgent && normalizedUserAgent !== "-") {
+      const existingAgent = agentCounts.get(normalizedUserAgent);
+      if (existingAgent) {
+        existingAgent.requests++;
+      } else {
+        agentCounts.set(normalizedUserAgent, {
+          requests: 1,
+          type: clientType,
+        });
+      }
+    }
+
     if (referer && referer !== "-") {
       stats.referrerCounts[referer] = (stats.referrerCounts[referer] || 0) + 1;
     }
@@ -273,6 +326,17 @@ export const aggregateLogData = (
     stats.statusCodeCounts[status] = (stats.statusCodeCounts[status] || 0) + 1;
     stats.requestedUrlCounts[normalizedPath] =
       (stats.requestedUrlCounts[normalizedPath] || 0) + 1;
+
+    if (isServerError) serverErrorCount++;
+
+    if (
+      (status === "401" || status === "403") &&
+      isLoginPath(normalizedPath)
+    ) {
+      failedLoginTotal++;
+      failedLoginIps.add(ipAddress);
+      failedLoginByIp[ipAddress] = (failedLoginByIp[ipAddress] || 0) + 1;
+    }
 
     const endpoint =
       endpointAccumulators.get(normalizedPath) ??
@@ -318,6 +382,14 @@ export const aggregateLogData = (
       stats.ipStats.attackCounts[ipAddress]++;
       endpoint.attacks++;
       if (timelinePoint) timelinePoint.attacks++;
+
+      if (attackType === "Brute Force") {
+        bruteForceTotal++;
+        bruteForceByIp[ipAddress] = (bruteForceByIp[ipAddress] || 0) + 1;
+      } else if (attackType === "Path Scanning") {
+        pathScanningTotal++;
+        pathScanningByIp[ipAddress] = (pathScanningByIp[ipAddress] || 0) + 1;
+      }
 
       stats.recentAttacks.push({
         timestamp,
@@ -393,6 +465,7 @@ export const aggregateLogData = (
     ? {
         ...diagnostics,
         sampleInvalidLines: [...diagnostics.sampleInvalidLines],
+        droppedLines: diagnostics.droppedLines ?? 0,
       }
     : {
         totalLines: parsedLines.length,
@@ -401,7 +474,132 @@ export const aggregateLogData = (
         unsupportedMethodLines: 0,
         ignoredBlankLines: 0,
         sampleInvalidLines: [],
+        droppedLines: 0,
       };
+
+  clientMix.topAgents = Object.fromEntries(
+    Array.from(agentCounts.entries())
+      .sort(([, a], [, b]) => b.requests - a.requests)
+      .slice(0, 8)
+  );
+
+  const totalRequests = stats.requestStats.totalRequests;
+  const threatSignals: ThreatSignal[] = [];
+
+  const bruteForceTop = topCountEntry(bruteForceByIp);
+  if (bruteForceTop) {
+    const [ip, count] = bruteForceTop;
+    const activeIps = Object.keys(bruteForceByIp).length;
+    threatSignals.push({
+      id: "brute-force",
+      severity: count >= BRUTE_FORCE_THRESHOLD ? "high" : "medium",
+      title: "Login brute force activity",
+      description: `${bruteForceTotal} failed login attempts came from ${activeIps} IP ${activeIps === 1 ? "address" : "addresses"}. Top source ${ip} (${count}).`,
+      metric: `${bruteForceTotal} attempts`,
+      filterKey: "attackType",
+      filterValue: "Brute Force",
+      inspectIp: ip,
+    });
+  }
+
+  const pathScanningTop = topCountEntry(pathScanningByIp);
+  if (pathScanningTop) {
+    const [ip, count] = pathScanningTop;
+    const activeIps = Object.keys(pathScanningByIp).length;
+    threatSignals.push({
+      id: "path-scanning",
+      severity: count >= PATH_SCAN_THRESHOLD ? "high" : "medium",
+      title: "Path scanning detected",
+      description: `${pathScanningTotal} requests probed suspicious or missing paths across ${activeIps} IP ${activeIps === 1 ? "address" : "addresses"}. Most active: ${ip} (${count}).`,
+      metric: `${pathScanningTotal} probes`,
+      filterKey: "attackType",
+      filterValue: "Path Scanning",
+      inspectIp: ip,
+    });
+  }
+
+  const failedLoginTop = topCountEntry(failedLoginByIp);
+  if (failedLoginTop && failedLoginTotal >= 5 && failedLoginIps.size >= 3) {
+    const [ip, count] = failedLoginTop;
+    threatSignals.push({
+      id: "credential-stuffing",
+      severity:
+        failedLoginTotal >= 20 || failedLoginIps.size >= 8 ? "high" : "medium",
+      title: "Possible credential stuffing",
+      description: `${failedLoginTotal} failed logins (401/403) on authentication paths came from ${failedLoginIps.size} IP addresses. Most active: ${ip} (${count}).`,
+      metric: `${failedLoginIps.size} IPs · ${failedLoginTotal} failures`,
+      inspectIp: ip,
+    });
+  }
+
+  if (
+    serverErrorCount >= 3 &&
+    totalRequests > 0 &&
+    serverErrorCount / totalRequests >= 0.05
+  ) {
+    const share = formatShare(serverErrorCount, totalRequests);
+    threatSignals.push({
+      id: "server-errors",
+      severity:
+        serverErrorCount >= 20 && serverErrorCount / totalRequests >= 0.2
+          ? "high"
+          : "medium",
+      title: "Elevated server error rate",
+      description: `${serverErrorCount} of ${totalRequests} responses were 5xx (${share}). Check backend health and failing endpoints.`,
+      metric: `${share} 5xx`,
+      filterKey: "status",
+      filterValue: "5xx",
+    });
+  }
+
+  if (timeline.length >= 4) {
+    const counts = timeline.map((point) => point.count);
+    const peakCount = Math.max(...counts);
+    const timelineTotal = counts.reduce((sum, value) => sum + value, 0);
+    const averageCount = timeline.length > 0 ? timelineTotal / timeline.length : 0;
+    if (
+      peakCount >= 5 &&
+      averageCount > 0 &&
+      peakCount >= averageCount * 3
+    ) {
+      threatSignals.push({
+        id: "traffic-spike",
+        severity:
+          peakCount >= 20 && peakCount >= averageCount * 5 ? "high" : "medium",
+        title: "Traffic spike detected",
+        description: `The busiest interval carried ${peakCount} requests versus an average of ${averageCount.toFixed(1)} across the selected window.`,
+        metric: `${peakCount} req · ${Math.round(peakCount / averageCount)}x avg`,
+      });
+    }
+  }
+
+  if (
+    totalRequests >= 10 &&
+    automationCount > 0 &&
+    automationCount / totalRequests >= 0.35
+  ) {
+    const share = formatShare(automationCount, totalRequests);
+    const botShare = clientMix.bot / totalRequests;
+    threatSignals.push({
+      id: "automation-share",
+      severity:
+        botShare >= 0.6 || automationCount / totalRequests >= 0.75
+          ? "high"
+          : "low",
+      title: "Automation-heavy traffic",
+      description: `${automationCount} of ${totalRequests} requests (${share}) came from bots or CLI tools, including ${clientMix.bot} bot requests.`,
+      metric: `${share} automated`,
+    });
+  }
+
+  const severityOrder: Record<ThreatSeverity, number> = {
+    high: 0,
+    medium: 1,
+    low: 2,
+  };
+  threatSignals.sort(
+    (a, b) => severityOrder[a.severity] - severityOrder[b.severity]
+  );
 
   return {
     requestStats: {
@@ -438,5 +636,7 @@ export const aggregateLogData = (
     suspiciousIps,
     recentAttacks: stats.recentAttacks.slice(-100).reverse(),
     parseDiagnostics,
+    clientMix,
+    threatSignals: threatSignals.slice(0, 6),
   };
 };

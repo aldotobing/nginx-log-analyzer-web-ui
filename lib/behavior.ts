@@ -1,10 +1,14 @@
 import type { ParsedLogLine } from "./types";
 
-const LOGIN_PATH_PATTERN =
+export const LOGIN_PATH_PATTERN =
   /(?:^|\/)(?:wp-login\.php|wp-admin|xmlrpc\.php|login|log-in|signin|sign-in|auth|session|sessions|admin\/login|administrator\/login|user\/login|api\/login)(?:\/|$|\.)/i;
 
-const BRUTE_FORCE_THRESHOLD = 5;
-const PATH_SCAN_THRESHOLD = 15;
+export const BRUTE_FORCE_THRESHOLD = 5;
+export const PATH_SCAN_THRESHOLD = 15;
+
+export function isLoginPath(path: string): boolean {
+  return LOGIN_PATH_PATTERN.test(path || "");
+}
 
 export function classifyAttackBehavior(
   parsedLines: ParsedLogLine[]

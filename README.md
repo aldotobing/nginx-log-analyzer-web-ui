@@ -8,20 +8,27 @@ Parsing and aggregation happen in the browser, so uploaded and fetched logs are 
 
 ## Features
 
-- Analyze logs from a dragged/dropped file, a remote URL, or a live WebSocket stream
+- Analyze logs from a dragged/dropped file, multiple files at once, a remote URL, or a live WebSocket stream
+- Read plain-text logs and browser-decompressed `.gz` files, with source labels for multi-file reports
 - Auto-detects Nginx and Apache combined access-log formats for file, URL, and live analysis
 - Traffic overview with request counts, unique IPs, suspicious IPs, and attack signals
 - Chronological traffic timeline with quick time ranges and custom from/to datetime filters
-- Interactive charts for HTTP methods, status classes, exact status codes, and attack distribution
+- Period comparison against the preceding equal-length window, with a two-halves fallback when no time range is set
+- Interactive charts for HTTP methods, status classes, exact status codes, attack distribution, and top IPs
+- Threat signal cards for brute-force activity, path scanning, possible credential stuffing, elevated 5xx rates, traffic spikes, and automation-heavy traffic
+- Client mix insights that classify user agents as browser, Dart/Flutter, bot, CLI tool, or unknown, with top user agents (heuristic)
 - Endpoint diagnostics with normalized paths (`/users/123` → `/users/:id`), 4xx/5xx counts, and latency percentiles when request-time fields are present
 - Behavior-based detection for brute-force login attempts and 404 path scanning
-- Parser diagnostics showing parsed, malformed, and unsupported-method line counts with rejected-line samples
+- Centralized IP inspector drawer with activity profile, attack mix, methods, top paths, and recent requests
+- Response-rule generator for Nginx `deny`, Apache `Require`, and Cloudflare WAF blocklists; unchecked clients are treated as trusted and omitted
+- Parser diagnostics showing parsed, malformed, unsupported-method, and retained/dropped line counts with rejected-line samples
 - Top IPs, requested paths, referrers, and suspicious sources
 - Filter reports by status class or exact code, HTTP method, IP address, attack type, normalized path, referrer, and time range
-- Export the filtered report as JSON or Markdown, export matching request lines as CSV, or print/save as PDF
+- Shareable view state: active filters and time range are written to the URL, with a copy-link action in the sticky report navigation
+- Export the filtered report as JSON or Markdown, export matching request lines as CSV, copy/download block rules, or print/save as PDF
 - Recent-attacks table with search, type filtering, and pagination
-- Live monitoring with buffered updates, parse diagnostics, and automatic reconnect attempts
-- Dark and light themes
+- Live monitoring with buffered updates, parse diagnostics, a 50,000-line retention cap, clear-buffer control, and automatic reconnect attempts
+- Sticky section navigation with scroll-spy, accessible drawer interactions, responsive layouts, and dark and light themes
 
 ## Getting Started
 
@@ -52,11 +59,13 @@ npx serve out
 
 ## Using the App
 
-1. **File**: Drop an HTTP access log (`.log` or `.txt`) onto the upload panel and wait for browser-side parsing to finish.
-2. **URL**: Fetch an access log directly from a remote URL. The server hosting the file must allow cross-origin requests (CORS).
-3. **Live stream**: Connect to a WebSocket endpoint that emits one access-log line per message.
+1. **File**: Drop one or more HTTP access logs (`.log`, `.txt`, or `.gz`) onto the upload panel and wait for browser-side parsing to finish. Multiple files are combined into one report with source labels.
+2. **URL**: Fetch a plain or gzip-compressed access log directly from a remote URL. The server hosting the file must allow cross-origin requests (CORS).
+3. **Live stream**: Connect to a WebSocket endpoint that emits one access-log line per message. Live mode retains the most recent 50,000 parsed lines and reports dropped lines in data quality diagnostics.
 
-Once an analysis is complete, the report provides overview metrics, security signals, request and endpoint diagnostics, parse quality, and source details. Use the filters or time range to narrow the report; exports and print output reflect the active filters. The **New analysis** button returns to the intake screen.
+Once an analysis is complete, the report provides overview metrics, threat signals, period comparison, client insights, request and endpoint diagnostics, parse quality, and source details. Use the filters or time range to narrow the report; exports, period comparison, and print output reflect the active filters. The **Copy link** action in the report navigation copies a URL containing the active filters and time range—re-upload the same log if you open that link in a fresh session. **New analysis** returns to the intake screen and clears report filters from the URL.
+
+Use **Inspect IP** from suspicious lists, threat cards, the recent-attacks table, or response rules to open the IP inspector. In **Response rules**, uncheck any suspicious client you trust to exclude it from generated block rules and review shared or proxied addresses before deploying.
 
 ### Supported log formats
 
@@ -64,7 +73,7 @@ Once an analysis is complete, the report provides overview metrics, security sig
 - Apache combined access logs, with optional extra fields
 - ISO-style or `dd/Mon/yyyy:HH:mm:ss` timestamps, with or without timezone offsets
 
-Behavior detection assigns **Brute Force** when an IP has at least 5 failed login-path requests (401/403) and **Path Scanning** when an IP requests at least 15 distinct 404 paths. Path-based probes such as `/wp-login.php` or `/.env` are labeled **Sensitive Path Probe** unless a stronger signature or behavior applies.
+Behavior detection assigns **Brute Force** when an IP has at least 5 failed login-path requests (401/403) and **Path Scanning** when an IP requests at least 15 distinct 404 paths. Path-based probes such as `/wp-login.php` or `/.env` are labeled **Sensitive Path Probe** unless a stronger signature or behavior applies. Client type insights are heuristic and derived from the user-agent string.
 
 ## Live Monitoring with WebSocket
 
