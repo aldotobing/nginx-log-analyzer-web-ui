@@ -30,3 +30,7 @@ next-env.d.ts
 nginx.conf
 # local log files
 *.log
+nginx-logs.txt
+
+# session transcripts
+session-*.md
