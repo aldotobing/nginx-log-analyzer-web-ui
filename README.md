@@ -27,6 +27,7 @@ Parsing and aggregation happen in the browser, so uploaded and fetched logs are 
 - Shareable view state: active filters and time range are written to the URL, with a copy-link action in the sticky report navigation
 - Export the filtered report as JSON or Markdown, export matching request lines as CSV, copy/download block rules, or print/save as PDF
 - Recent-attacks table with search, type filtering, and pagination
+- Local analysis history for completed file and URL reports (up to 12 entries) with reopen, delete, and clear actions, stored only in browser IndexedDB
 - Live monitoring with buffered updates, parse diagnostics, a 50,000-line retention cap, clear-buffer control, and automatic reconnect attempts
 - Sticky section navigation with scroll-spy, accessible drawer interactions, responsive layouts, and dark and light themes
 
@@ -62,6 +63,8 @@ npx serve out
 1. **File**: Drop one or more HTTP access logs (`.log`, `.txt`, or `.gz`) onto the upload panel and wait for browser-side parsing to finish. Multiple files are combined into one report with source labels.
 2. **URL**: Fetch a plain or gzip-compressed access log directly from a remote URL. The server hosting the file must allow cross-origin requests (CORS).
 3. **Live stream**: Connect to a WebSocket endpoint that emits one access-log line per message. Live mode retains the most recent 50,000 parsed lines and reports dropped lines in data quality diagnostics.
+
+Completed file and URL analyses are saved to local browser history so you can reopen them from **Recent analyses** or the **History** drawer without uploading again. Up to 12 reports are kept in IndexedDB on this device; delete entries individually or clear the archive at any time. Live stream sessions are not recorded.
 
 Once an analysis is complete, the report provides overview metrics, threat signals, period comparison, client insights, request and endpoint diagnostics, parse quality, and source details. Use the filters or time range to narrow the report; exports, period comparison, and print output reflect the active filters. The **Copy link** action in the report navigation copies a URL containing the active filters and time range—re-upload the same log if you open that link in a fresh session. **New analysis** returns to the intake screen and clears report filters from the URL.
 

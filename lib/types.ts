@@ -162,6 +162,8 @@ export interface ParsedLogResult {
   stats: LogData;
   parsedLines: ParsedLogLine[];
   sourceLabel?: string;
+  sourceType?: "file" | "url";
+  byteSize?: number;
 }
 
 export type FilterKey =

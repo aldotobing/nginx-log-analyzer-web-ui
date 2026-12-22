@@ -149,7 +149,8 @@ export function LogUploader({ onLogParsed }: LogUploaderProps) {
       content: string,
       detected: DetectedFormat,
       sourceLabel: string,
-      runId: number
+      runId: number,
+      sourceType: "file" | "url"
     ) => {
       const worker = new Worker(
         new URL("../workers/logParser.js", import.meta.url)
@@ -190,6 +191,8 @@ export function LogUploader({ onLogParsed }: LogUploaderProps) {
             stats,
             parsedLines,
             sourceLabel,
+            sourceType,
+            byteSize: new Blob([content]).size,
           });
         }
       };
@@ -255,7 +258,8 @@ export function LogUploader({ onLogParsed }: LogUploaderProps) {
             content,
             detected,
             formatSourceLabel(parts.map((part) => part.name)),
-            runId
+            runId,
+            "file"
           );
         })
         .catch((error: unknown) => {
@@ -341,7 +345,7 @@ export function LogUploader({ onLogParsed }: LogUploaderProps) {
       }
 
       abortRef.current = null;
-      startParsing(content, detected, trimmedUrl, runId);
+      startParsing(content, detected, trimmedUrl, runId, "url");
     } catch (error) {
       if (runIdRef.current !== runId) return;
       if (error instanceof DOMException && error.name === "AbortError") return;
@@ -408,7 +412,7 @@ export function LogUploader({ onLogParsed }: LogUploaderProps) {
       {activeTab === "file" ? (
         <div
           {...getRootProps()}
-          className={`flex min-h-[180px] cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed p-5 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)] ${
+          className={`flex min-h-[240px] sm:min-h-[292px] cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed p-5 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)] ${
             isDragActive
               ? "border-[var(--app-accent)] bg-subtle"
               : "border-[var(--app-border)] hover:bg-subtle"
@@ -434,7 +438,7 @@ export function LogUploader({ onLogParsed }: LogUploaderProps) {
           )}
         </div>
       ) : isProcessing ? (
-        <div className="flex min-h-[180px] items-center justify-center rounded-lg border border-[var(--app-border)] bg-subtle p-5">
+        <div className="flex min-h-[240px] sm:min-h-[292px] items-center justify-center rounded-lg border border-[var(--app-border)] bg-subtle p-5">
           {progressState}
         </div>
       ) : (

@@ -7,23 +7,41 @@ import {
   useSyncExternalStore,
   type FormEvent,
 } from "react";
+import { flushSync } from "react-dom";
 import type { LucideIcon } from "lucide-react";
 import {
+  ArrowRight,
   BarChart3,
-  CheckCircle2,
   FileText,
+  Globe,
+  History,
   Loader2,
   Radio,
   RotateCw,
-  ShieldCheck,
-  Upload,
   Wifi,
 } from "lucide-react";
 import { Dashboard } from "@/components/Dashboard";
 import { DarkModeToggle } from "@/components/DarkModeToggle";
+import {
+  ClearHistoryButton,
+  HistoryList,
+} from "@/components/HistoryList";
+import { HistoryDrawer } from "@/components/HistoryDrawer";
 import { LiveDashboard } from "@/components/LiveDashboard";
 import { LogUploader } from "@/components/LogUploader";
-import { formatNumber } from "@/lib/format";
+import { classifyAttackBehavior } from "@/lib/behavior";
+import { formatDateTime, formatNumber } from "@/lib/format";
+import {
+  clearHistory,
+  createHistoryEntry,
+  createHistoryId,
+  deleteHistoryEntry,
+  getHistoryEntry,
+  listHistory,
+  saveHistoryEntry,
+  type HistoryMeta,
+} from "@/lib/history";
+import { aggregateLogData } from "@/lib/log-aggregator";
 import { clearFiltersFromUrl } from "@/lib/url-state";
 import type { LogData, ParsedLogLine, ParsedLogResult } from "@/lib/types";
 
@@ -33,12 +51,41 @@ type Analysis =
       stats: LogData;
       parsedLines: ParsedLogLine[];
       sourceLabel: string;
+      sourceType: "file" | "url";
+      createdAt: number;
+      historyId?: string;
     }
   | { type: "live"; wsUrl: string };
+
+type ViewTransitionDocument = Document & {
+  startViewTransition?: (callback: () => void) => unknown;
+};
 
 const subscribeNoop = () => () => {};
 const getClientSnapshot = () => true;
 const getServerSnapshot = () => false;
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
+
+function runViewTransition(update: () => void) {
+  if (typeof document === "undefined") {
+    update();
+    return;
+  }
+  const doc = document as ViewTransitionDocument;
+  if (doc.startViewTransition && !prefersReducedMotion()) {
+    doc.startViewTransition(() => {
+      flushSync(update);
+    });
+    return;
+  }
+  update();
+}
 
 function getInitialDarkMode() {
   if (typeof window === "undefined") return false;
@@ -63,19 +110,71 @@ export default function Home() {
   const [wsUrl, setWsUrl] = useState("");
   const [intakeError, setIntakeError] = useState<string | null>(null);
 
+  const [historyEntries, setHistoryEntries] = useState<HistoryMeta[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(true);
+  const [historyError, setHistoryError] = useState<string | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [openingHistoryId, setOpeningHistoryId] = useState<string | null>(null);
+
   useEffect(() => {
     if (!isLoaded) return;
     document.documentElement.classList.toggle("dark", isDarkMode);
     localStorage.setItem("darkMode", JSON.stringify(isDarkMode));
   }, [isDarkMode, isLoaded]);
 
+  useEffect(() => {
+    if (!isLoaded) return;
+    let cancelled = false;
+    listHistory()
+      .then((entries) => {
+        if (cancelled) return;
+        setHistoryEntries(entries);
+        setHistoryError(null);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setHistoryError(
+          "History storage is unavailable in this browser. Analyses still work normally."
+        );
+      })
+      .finally(() => {
+        if (cancelled) return;
+        setHistoryLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isLoaded]);
+
   const handleLogParsed = useCallback((result: ParsedLogResult) => {
-    setAnalysis({
-      type: "file",
-      stats: result.stats,
-      parsedLines: result.parsedLines,
-      sourceLabel: result.sourceLabel?.trim() || "Uploaded log",
+    const id = createHistoryId();
+    const createdAt = Date.now();
+    const sourceType = result.sourceType ?? "file";
+    const entry = createHistoryEntry(result, { id, createdAt, sourceType });
+
+    runViewTransition(() => {
+      setAnalysis({
+        type: "file",
+        stats: result.stats,
+        parsedLines: result.parsedLines,
+        sourceLabel: entry.sourceLabel,
+        sourceType: entry.sourceType,
+        createdAt,
+        historyId: id,
+      });
     });
+
+    saveHistoryEntry(entry)
+      .then(() => listHistory())
+      .then((entries) => {
+        setHistoryEntries(entries);
+        setHistoryError(null);
+      })
+      .catch(() => {
+        setHistoryError(
+          "This report could not be saved to history. Browser storage may be unavailable or full."
+        );
+      });
   }, []);
 
   const handleConnectSubmit = (event: FormEvent) => {
@@ -86,44 +185,142 @@ export default function Home() {
       return;
     }
     setIntakeError(null);
-    setWsUrl(trimmedUrl);
-    setAnalysis({ type: "live", wsUrl: trimmedUrl });
+    runViewTransition(() => {
+      setWsUrl(trimmedUrl);
+      setAnalysis({ type: "live", wsUrl: trimmedUrl });
+    });
   };
 
   const handleNewAnalysis = () => {
-    setAnalysis(null);
-    setWsUrl("");
-    setIntakeError(null);
     clearFiltersFromUrl();
+    setHistoryOpen(false);
+    runViewTransition(() => {
+      setAnalysis(null);
+      setWsUrl("");
+      setIntakeError(null);
+    });
   };
+
+  const handleOpenHistory = useCallback(
+    async (id: string) => {
+      if (openingHistoryId) return;
+      setOpeningHistoryId(id);
+      try {
+        const entry = await getHistoryEntry(id);
+        if (!entry) {
+          setHistoryEntries((prev) => prev.filter((item) => item.id !== id));
+          setHistoryError("That analysis is no longer stored in history.");
+          return;
+        }
+        const parsedLines = classifyAttackBehavior(entry.parsedLines);
+        const stats = aggregateLogData(parsedLines, {}, entry.diagnostics);
+        const next: Analysis = {
+          type: "file",
+          stats,
+          parsedLines,
+          sourceLabel: entry.sourceLabel,
+          sourceType: entry.sourceType,
+          createdAt: entry.createdAt,
+          historyId: entry.id,
+        };
+        clearFiltersFromUrl();
+        runViewTransition(() => {
+          setHistoryOpen(false);
+          setAnalysis(next);
+        });
+      } catch {
+        setHistoryError("Could not open that analysis from history.");
+      } finally {
+        setOpeningHistoryId(null);
+      }
+    },
+    [openingHistoryId]
+  );
+
+  const handleDeleteHistory = useCallback(async (id: string) => {
+    try {
+      await deleteHistoryEntry(id);
+      setHistoryEntries((prev) => prev.filter((item) => item.id !== id));
+      setAnalysis((prev) =>
+        prev && prev.type === "file" && prev.historyId === id
+          ? { ...prev, historyId: undefined }
+          : prev
+      );
+      setHistoryError(null);
+    } catch {
+      setHistoryError("Could not remove that history entry.");
+    }
+  }, []);
+
+  const handleClearHistory = useCallback(async () => {
+    try {
+      await clearHistory();
+      setHistoryEntries([]);
+      setAnalysis((prev) =>
+        prev && prev.type === "file" ? { ...prev, historyId: undefined } : prev
+      );
+      setHistoryError(null);
+    } catch {
+      setHistoryError("Could not clear history.");
+    }
+  }, []);
+
+  const viewKey =
+    analysis === null
+      ? "home"
+      : analysis.type === "live"
+        ? "live"
+        : `file-${analysis.historyId ?? analysis.createdAt}`;
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [viewKey]);
 
   if (!isLoaded) {
     return (
-      <div className="grid min-h-screen place-items-center bg-[var(--app-bg)] text-[var(--app-text)]">
-        <Loader2 className="h-6 w-6 animate-spin app-accent" />
+      <div className="boot-screen">
+        <div className="boot-mark">
+          <BarChart3 className="h-5 w-5" strokeWidth={1.8} />
+        </div>
+        <Loader2 className="h-4 w-4 animate-spin app-accent" />
       </div>
     );
   }
 
+  const activeHistoryId =
+    analysis?.type === "file" ? analysis.historyId ?? null : null;
+
   return (
-    <div className="flex min-h-screen flex-col bg-[var(--app-bg)] text-[var(--app-text)]">
-      <header className="app-header sticky top-0 z-40 border-b border-[var(--app-border)]">
-        <div className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+    <div className="flex min-h-screen flex-col text-[var(--app-text)]">
+      <header className="no-print site-header sticky top-0 z-40">
+        <div className="mx-auto flex h-14 w-full max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
           <div className="flex min-w-0 items-center gap-2.5">
-            <div className="icon-tile">
-              <BarChart3 className="h-4 w-4" />
+            <div className="brand-mark" aria-hidden="true">
+              <BarChart3 className="h-4 w-4" strokeWidth={1.8} />
             </div>
-            <div className="min-w-0">
-              <p className="truncate text-sm font-semibold">
-                HTTP Log Analyzer
-              </p>
-              <p className="hidden text-xs app-muted sm:block">
-                HTTP access log analysis
-              </p>
-            </div>
+            <p className="truncate text-sm font-semibold tracking-[-0.01em]">
+              HTTP Log Analyzer
+            </p>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => setHistoryOpen(true)}
+              aria-label={`Open analysis history${
+                historyEntries.length > 0
+                  ? ` (${historyEntries.length} saved)`
+                  : ""
+              }`}
+              title="Open analysis history"
+            >
+              <History className="h-3.5 w-3.5" strokeWidth={1.8} />
+              <span className="hidden sm:inline">History</span>
+              {historyEntries.length > 0 && (
+                <span className="history-count">{historyEntries.length}</span>
+              )}
+            </button>
             {analysis && (
               <button
                 type="button"
@@ -131,7 +328,7 @@ export default function Home() {
                 onClick={handleNewAnalysis}
                 aria-label="Start a new analysis"
               >
-                <RotateCw className="h-3.5 w-3.5" />
+                <RotateCw className="h-3.5 w-3.5" strokeWidth={1.8} />
                 <span className="hidden sm:inline">New analysis</span>
               </button>
             )}
@@ -143,156 +340,286 @@ export default function Home() {
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
-        {analysis?.type === "file" ? (
-          <div className="space-y-5">
-            <ReportHeader
-              title="Access log report"
-              source={analysis.sourceLabel}
-              icon={FileText}
-              requestCount={analysis.stats.requestStats.totalRequests}
-              parsedLineCount={analysis.parsedLines.length}
-            />
-            <Dashboard
-              stats={analysis.stats}
-              parsedLines={analysis.parsedLines}
-              sourceLabel={analysis.sourceLabel}
-            />
-          </div>
-        ) : analysis?.type === "live" ? (
-          <div className="space-y-5">
-            <ReportHeader
-              title="Live traffic report"
-              source="WebSocket stream"
-              icon={Radio}
-            />
-            <LiveDashboard wsUrl={analysis.wsUrl} />
-          </div>
-        ) : (
-          <div className="space-y-5">
-            <div>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="eyebrow">Workspace</p>
-                <span className="pill pill-ok">
-                  <ShieldCheck className="h-3.5 w-3.5" />
-                  Parsed locally in your browser
-                </span>
-              </div>
-              <h1 className="mt-1 text-2xl font-semibold tracking-tight">
-                Analyze HTTP access logs
-              </h1>
-              <p className="mt-2 max-w-2xl text-sm leading-6 app-muted">
-                Upload one or more log files, fetch one from a URL, or connect
-                to a live WebSocket stream. Parsing runs entirely in your
-                browser.
-              </p>
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 pb-16 pt-6 sm:px-6 sm:pt-8 lg:px-8">
+        <div key={viewKey} className="page-enter">
+          {analysis?.type === "file" ? (
+            <div className="space-y-5">
+              <ReportHeader
+                title="Access log report"
+                source={analysis.sourceLabel}
+                icon={analysis.sourceType === "url" ? Globe : FileText}
+                sourceType={analysis.sourceType}
+                createdAt={analysis.createdAt}
+                historyId={analysis.historyId}
+                requestCount={analysis.stats.requestStats.totalRequests}
+                parsedLineCount={analysis.parsedLines.length}
+              />
+              <Dashboard
+                stats={analysis.stats}
+                parsedLines={analysis.parsedLines}
+                sourceLabel={analysis.sourceLabel}
+              />
             </div>
+          ) : analysis?.type === "live" ? (
+            <div className="space-y-5">
+              <ReportHeader
+                title="Live traffic report"
+                source="WebSocket stream"
+                icon={Radio}
+              />
+              <LiveDashboard wsUrl={analysis.wsUrl} />
+            </div>
+          ) : (
+            <div className="landing-stack">
+              <section className="hero-layout">
+                <div className="hero-copy">
+                  <h1 className="hero-title">
+                    Make sense of
+                    <br />
+                    <span className="hero-title-em">your access logs.</span>
+                  </h1>
+                  <p className="hero-lead">
+                    Parse Nginx and Apache access logs from local files, a URL,
+                    or a live WebSocket stream. See traffic, errors, and attack
+                    patterns without sending logs to a server.
+                  </p>
 
-            <div className="grid gap-4 lg:grid-cols-2">
-              <section className="panel overflow-hidden">
-                <div className="panel-header">
-                  <div className="flex items-start gap-3">
-                    <div className="icon-tile">
-                      <Upload className="h-4 w-4" />
-                    </div>
-                    <div>
-                      <h2 className="text-base font-semibold">File or URL</h2>
-                      <p className="mt-0.5 text-xs leading-5 app-muted">
-                        Drop an HTTP access log, or fetch one from a URL.
-                      </p>
-                    </div>
+                  <div className="hero-actions">
+                    <a href="#analyze" className="hero-cta">
+                      Analyze a log
+                      <ArrowRight className="h-4 w-4" strokeWidth={1.8} />
+                    </a>
+                    <a href="#history" className="hero-link">
+                      Recent analyses
+                      {historyEntries.length > 0 && (
+                        <span className="hero-count">
+                          {historyEntries.length}
+                        </span>
+                      )}
+                    </a>
                   </div>
                 </div>
-                <div className="panel-body">
-                  <LogUploader onLogParsed={handleLogParsed} />
-                </div>
+
+                <aside className="hero-panel" aria-label="Supported inputs">
+                  <div className="hero-panel-header">
+                    <span>Supported inputs</span>
+                    <span className="text-[11px] app-muted">
+                      Processed on this device
+                    </span>
+                  </div>
+                  <dl className="hero-facts">
+                    <div>
+                      <dt>Files</dt>
+                      <dd>.log, .txt, .gz</dd>
+                    </div>
+                    <div>
+                      <dt>Remote</dt>
+                      <dd>URL fetch</dd>
+                    </div>
+                    <div>
+                      <dt>Live</dt>
+                      <dd>WebSocket stream</dd>
+                    </div>
+                    <div>
+                      <dt>Parsers</dt>
+                      <dd>Nginx, Apache</dd>
+                    </div>
+                  </dl>
+                  <div className="hero-example">
+                    <p>Example access log line</p>
+                    <code>
+                      203.0.113.7 - - [22/Dec/2026:10:59:59 +0000]
+                      &quot;GET /admin/config.php HTTP/1.1&quot; 404 512
+                      &quot;-&quot; &quot;curl/8.7.1&quot;
+                    </code>
+                  </div>
+                </aside>
               </section>
 
-              <section className="panel overflow-hidden">
-                <div className="panel-header">
-                  <div className="flex items-start gap-3">
-                    <div className="icon-tile">
-                      <Radio className="h-4 w-4" />
-                    </div>
-                    <div>
-                      <h2 className="text-base font-semibold">Live stream</h2>
-                      <p className="mt-0.5 text-xs leading-5 app-muted">
-                        Connect to a WebSocket that emits access-log lines.
-                      </p>
-                    </div>
-                  </div>
-                </div>
-                <div className="panel-body">
-                  {intakeError && (
-                    <div className="alert-error mb-3" role="alert">
-                      <p>{intakeError}</p>
-                    </div>
-                  )}
-                  <form onSubmit={handleConnectSubmit} className="space-y-3">
-                    <div>
-                      <label
-                        htmlFor="ws-url-input"
-                        className="text-xs font-semibold app-muted"
-                      >
-                        WebSocket URL
-                      </label>
-                      <input
-                        id="ws-url-input"
-                        type="text"
-                        inputMode="url"
-                        autoCapitalize="none"
-                        autoCorrect="off"
-                        spellCheck={false}
-                        value={wsUrl}
-                        onChange={(event) => {
-                          setWsUrl(event.target.value);
-                          if (intakeError) setIntakeError(null);
-                        }}
-                        placeholder="ws://localhost:1234"
-                        className="input mt-1.5 font-mono"
-                      />
-                    </div>
-                    <button
-                      type="submit"
-                      className="btn btn-primary w-full"
-                      disabled={!wsUrl.trim()}
-                    >
-                      <Wifi className="h-4 w-4" />
-                      Connect live stream
-                    </button>
-                    <p className="text-xs leading-5 app-muted">
-                      Use a streamer that emits one HTTP access-log line per
-                      WebSocket message.
+              <section id="analyze" className="scroll-mt-header">
+                <div className="section-heading">
+                  <div>
+                    <h2 className="section-title">Analyze a source</h2>
+                    <p className="section-note mt-1">
+                      Parsing runs in this browser.
                     </p>
-                  </form>
+                  </div>
+                </div>
+
+                <div className="mt-4 grid gap-4 lg:grid-cols-12">
+                  <section className="panel lg:col-span-7">
+                    <div className="panel-header">
+                      <div>
+                        <h3 className="text-base font-semibold tracking-[-0.01em]">
+                          File or URL
+                        </h3>
+                        <p className="mt-0.5 text-xs leading-5 app-muted">
+                          Drop an access log, bundle several files, or fetch one
+                          from a URL.
+                        </p>
+                      </div>
+                    </div>
+                    <div className="p-4 sm:p-5">
+                      <LogUploader onLogParsed={handleLogParsed} />
+                    </div>
+                  </section>
+
+                  <div className="flex flex-col gap-4 lg:col-span-5">
+                    <section className="panel">
+                      <div className="panel-header">
+                        <div>
+                          <h3 className="text-base font-semibold tracking-[-0.01em]">
+                            Live stream
+                          </h3>
+                          <p className="mt-0.5 text-xs leading-5 app-muted">
+                            Connect to a WebSocket that emits access-log lines.
+                          </p>
+                        </div>
+                      </div>
+                      <div className="panel-body">
+                        {intakeError && (
+                          <div className="alert-error mb-3" role="alert">
+                            <p>{intakeError}</p>
+                          </div>
+                        )}
+                        <form
+                          onSubmit={handleConnectSubmit}
+                          className="space-y-3"
+                        >
+                          <div>
+                            <label
+                              htmlFor="ws-url-input"
+                              className="text-xs font-semibold app-muted"
+                            >
+                              WebSocket URL
+                            </label>
+                            <input
+                              id="ws-url-input"
+                              type="text"
+                              inputMode="url"
+                              autoCapitalize="none"
+                              autoCorrect="off"
+                              spellCheck={false}
+                              value={wsUrl}
+                              onChange={(event) => {
+                                setWsUrl(event.target.value);
+                                if (intakeError) setIntakeError(null);
+                              }}
+                              placeholder="ws://localhost:1234"
+                              className="input mt-1.5 font-mono"
+                            />
+                          </div>
+                          <button
+                            type="submit"
+                            className="btn btn-primary w-full"
+                            disabled={!wsUrl.trim()}
+                          >
+                            <Wifi className="h-4 w-4" strokeWidth={1.8} />
+                            Connect live stream
+                          </button>
+                          <p className="text-xs leading-5 app-muted">
+                            The stream must emit one HTTP access-log line per
+                            WebSocket message.
+                          </p>
+                        </form>
+                      </div>
+                    </section>
+
+                    <section className="panel">
+                      <div className="p-4 sm:p-5">
+                        <h3 className="text-sm font-semibold">
+                          How processing works
+                        </h3>
+                        <ul className="processing-notes">
+                          <li>Parsing runs in a Web Worker in this tab.</li>
+                          <li>
+                            Completed file and URL reports can be saved to local
+                            history.
+                          </li>
+                          <li>
+                            Live streams stay in memory and are never stored.
+                          </li>
+                        </ul>
+                      </div>
+                    </section>
+                  </div>
+                </div>
+              </section>
+
+              <section id="history" className="scroll-mt-header">
+                <div className="section-heading">
+                  <div>
+                    <h2 className="section-title">Recent analyses</h2>
+                    <p className="section-note mt-1">
+                      Reopen recent file and URL reports without uploading
+                      again.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 self-start sm:self-end">
+                    {historyEntries.length > 0 && (
+                      <span className="text-xs app-muted">
+                        {historyEntries.length} saved
+                      </span>
+                    )}
+                    <ClearHistoryButton
+                      count={historyEntries.length}
+                      onClear={handleClearHistory}
+                      disabled={
+                        historyLoading || openingHistoryId !== null
+                      }
+                    />
+                  </div>
+                </div>
+
+                {historyError && (
+                  <div className="alert-error mt-4" role="alert">
+                    <p>{historyError}</p>
+                  </div>
+                )}
+
+                <div className="panel mt-4 p-3 sm:p-4">
+                  <HistoryList
+                    entries={historyEntries}
+                    loading={historyLoading}
+                    openingId={openingHistoryId}
+                    activeId={activeHistoryId}
+                    onOpen={handleOpenHistory}
+                    onDelete={handleDeleteHistory}
+                  />
                 </div>
               </section>
             </div>
-          </div>
-        )}
+          )}
+        </div>
       </main>
 
-      <footer className="border-t border-[var(--app-border)]">
-        <div className="mx-auto flex w-full max-w-7xl flex-col items-center justify-between gap-2 px-4 py-4 text-xs app-muted sm:flex-row sm:px-6 lg:px-8">
-          <p>HTTP Log Analyzer · Browser-based access log analysis</p>
+      <footer className="no-print border-t border-[var(--app-border)]">
+        <div className="mx-auto flex w-full max-w-7xl flex-col items-center justify-between gap-2 px-4 py-5 text-xs app-muted sm:flex-row sm:px-6 lg:px-8">
+          <p>HTTP Log Analyzer · Local-first access log analysis</p>
           <a
             href="https://github.com/aldotobing"
             target="_blank"
             rel="noopener noreferrer"
             aria-label="Aldo Tobing on GitHub"
-            className="inline-flex items-center gap-1.5 font-medium transition-colors hover:text-[var(--app-text)]"
+            className="font-medium transition-colors hover:text-[var(--app-text)]"
           >
-            <svg
-              viewBox="0 0 24 24"
-              aria-hidden="true"
-              className="h-3.5 w-3.5 fill-current"
-            >
-              <path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12" />
-            </svg>
-            Aldo Tobing
+            GitHub
           </a>
         </div>
       </footer>
+
+      <HistoryDrawer
+        open={historyOpen}
+        onOpenChange={setHistoryOpen}
+        entries={historyEntries}
+        loading={historyLoading}
+        openingId={openingHistoryId}
+        activeId={activeHistoryId}
+        error={historyError}
+        onOpenEntry={handleOpenHistory}
+        onDeleteEntry={handleDeleteHistory}
+        onClear={handleClearHistory}
+      />
     </div>
   );
 }
@@ -301,41 +628,61 @@ function ReportHeader({
   title,
   source,
   icon: Icon,
+  sourceType,
+  createdAt,
+  historyId,
   requestCount,
   parsedLineCount,
 }: {
   title: string;
   source: string;
   icon: LucideIcon;
+  sourceType?: "file" | "url";
+  createdAt?: number;
+  historyId?: string;
   requestCount?: number;
   parsedLineCount?: number;
 }) {
   return (
-    <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-      <div className="min-w-0">
-        <p className="eyebrow">Analysis report</p>
-        <h1 className="mt-1 text-xl font-semibold tracking-tight sm:text-2xl">
-          {title}
-        </h1>
-        <p
-          className="mt-1.5 flex min-w-0 items-center gap-1.5 text-sm app-muted"
-          title={source}
-        >
-          <Icon className="h-3.5 w-3.5 shrink-0" />
-          <span className="truncate">{source}</span>
-        </p>
-      </div>
-      {requestCount !== undefined && parsedLineCount !== undefined && (
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="pill pill-ok">
-            <CheckCircle2 className="h-3.5 w-3.5" />
-            {formatNumber(requestCount)} requests
-          </span>
-          <span className="pill">
-            {formatNumber(parsedLineCount)} parsed lines
-          </span>
+    <div className="report-masthead">
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            {sourceType && (
+              <span className="pill">
+                {sourceType === "url" ? "Fetched URL" : "Local file"}
+              </span>
+            )}
+            {historyId && <span className="pill pill-ok">Saved locally</span>}
+          </div>
+          <h1 className="mt-2 text-2xl font-semibold tracking-[-0.03em] sm:text-3xl">
+            {title}
+          </h1>
+          <p
+            className="mt-2 flex min-w-0 items-center gap-2 text-xs app-muted"
+            title={source}
+          >
+            <Icon className="h-3.5 w-3.5 shrink-0" strokeWidth={1.8} />
+            <span className="truncate font-mono">{source}</span>
+          </p>
         </div>
-      )}
+
+        {requestCount !== undefined && parsedLineCount !== undefined && (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="pill pill-ok">
+              {formatNumber(requestCount)} requests
+            </span>
+            <span className="pill">
+              {formatNumber(parsedLineCount)} parsed lines
+            </span>
+            {createdAt !== undefined && (
+              <span className="pill">
+                {formatDateTime(createdAt)} UTC
+              </span>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
