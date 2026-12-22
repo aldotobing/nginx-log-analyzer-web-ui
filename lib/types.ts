@@ -32,6 +32,9 @@ export interface ParsedLogLine {
   userAgent: string;
   xForwardedFor: string;
   attackType: string | null;
+  requestTimeMs?: number | null;
+  upstreamResponseTimeMs?: number | null;
+  upstreamStatus?: string | null;
 }
 
 export interface AttackEvent {
@@ -44,6 +47,44 @@ export interface AttackEvent {
   method?: string;
 }
 
+export interface TimelinePoint {
+  startMs: number;
+  count: number;
+  clientErrors: number;
+  serverErrors: number;
+  attacks: number;
+}
+
+export interface EndpointStats {
+  requests: number;
+  clientErrors: number;
+  serverErrors: number;
+  attacks: number;
+  bytes: number;
+  timingCount: number;
+  averageMs: number | null;
+  p95Ms: number | null;
+  maxMs: number | null;
+}
+
+export interface RequestTimingStats {
+  count: number;
+  averageMs: number;
+  p50Ms: number;
+  p95Ms: number;
+  p99Ms: number;
+  maxMs: number;
+}
+
+export interface ParseDiagnostics {
+  totalLines: number;
+  parsedLines: number;
+  malformedLines: number;
+  unsupportedMethodLines: number;
+  ignoredBlankLines: number;
+  sampleInvalidLines: string[];
+}
+
 export interface LogData {
   requestStats: {
     totalRequests: number;
@@ -53,13 +94,19 @@ export interface LogData {
   };
   httpMethods: Record<string, number>;
   statusCodes: StatusCodeCounts;
+  statusCodeCounts: Record<string, number>;
   attackDistribution: Record<string, number>;
-  trafficOverTime: { hour: number; count: number }[];
+  timeline: TimelinePoint[];
+  bucketMs: number;
+  timeRange: { startMs: number; endMs: number } | null;
   topIp: Record<string, number>;
   topReferrers: Record<string, number>;
   topRequestedUrls: Record<string, number>;
+  endpoints: Record<string, EndpointStats>;
+  requestTiming: RequestTimingStats | null;
   suspiciousIps: Record<string, SuspiciousIpInfo>;
   recentAttacks: AttackEvent[];
+  parseDiagnostics: ParseDiagnostics;
 }
 
 export interface ParsedLogResult {
@@ -74,6 +121,8 @@ export type FilterKey =
   | "method"
   | "attackType"
   | "path"
-  | "referer";
+  | "referer"
+  | "from"
+  | "to";
 
 export type Filters = Partial<Record<FilterKey, string>>;

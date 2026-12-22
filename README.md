@@ -1,6 +1,6 @@
 # HTTP Log Analyzer
 
-HTTP Log Analyzer is a browser-based tool for exploring HTTP access logs. Upload a log file, fetch one from a URL, or stream lines live over WebSocket to understand traffic, errors, and suspicious activity.
+HTTP Log Analyzer is a browser-based tool for exploring HTTP access logs from local files, remote URLs, or live WebSocket streams. Use it to understand traffic, diagnose errors and latency, and spot suspicious activity.
 
 Parsing and aggregation happen in the browser, so uploaded and fetched logs are never sent to an application server.
 
@@ -9,13 +9,18 @@ Parsing and aggregation happen in the browser, so uploaded and fetched logs are 
 ## Features
 
 - Analyze logs from a dragged/dropped file, a remote URL, or a live WebSocket stream
-- Auto-detects common HTTP access-log formats for file and URL analysis
+- Auto-detects Nginx and Apache combined access-log formats for file, URL, and live analysis
 - Traffic overview with request counts, unique IPs, suspicious IPs, and attack signals
-- Interactive charts for traffic over time, HTTP methods, status codes, and attack distribution
+- Chronological traffic timeline with quick time ranges and custom from/to datetime filters
+- Interactive charts for HTTP methods, status classes, exact status codes, and attack distribution
+- Endpoint diagnostics with normalized paths (`/users/123` → `/users/:id`), 4xx/5xx counts, and latency percentiles when request-time fields are present
+- Behavior-based detection for brute-force login attempts and 404 path scanning
+- Parser diagnostics showing parsed, malformed, and unsupported-method line counts with rejected-line samples
 - Top IPs, requested paths, referrers, and suspicious sources
-- Filter reports by status code, HTTP method, IP address, attack type, path, and referrer
+- Filter reports by status class or exact code, HTTP method, IP address, attack type, normalized path, referrer, and time range
+- Export the filtered report as JSON or Markdown, export matching request lines as CSV, or print/save as PDF
 - Recent-attacks table with search, type filtering, and pagination
-- Live monitoring with buffered updates and automatic reconnect attempts
+- Live monitoring with buffered updates, parse diagnostics, and automatic reconnect attempts
 - Dark and light themes
 
 ## Getting Started
@@ -28,8 +33,8 @@ Parsing and aggregation happen in the browser, so uploaded and fetched logs are 
 ### Run Locally
 
 ```sh
-git clone https://github.com/aldotobing/nginx-log-analyzer-web-ui.git
-cd nginx-log-analyzer-web-ui
+git clone https://github.com/aldotobing/http-log-analyzer.git
+cd http-log-analyzer
 pnpm install
 pnpm dev
 ```
@@ -51,7 +56,15 @@ npx serve out
 2. **URL**: Fetch an access log directly from a remote URL. The server hosting the file must allow cross-origin requests (CORS).
 3. **Live stream**: Connect to a WebSocket endpoint that emits one access-log line per message.
 
-Once an analysis is complete, the report provides overview metrics, security signals, request breakdowns, and source details. Use the filters to narrow the report; the **New analysis** button returns to the intake screen.
+Once an analysis is complete, the report provides overview metrics, security signals, request and endpoint diagnostics, parse quality, and source details. Use the filters or time range to narrow the report; exports and print output reflect the active filters. The **New analysis** button returns to the intake screen.
+
+### Supported log formats
+
+- Nginx combined access logs, including optional extra fields such as `$http_x_forwarded_for`, `$request_time`, `$upstream_response_time`, and `$upstream_status`
+- Apache combined access logs, with optional extra fields
+- ISO-style or `dd/Mon/yyyy:HH:mm:ss` timestamps, with or without timezone offsets
+
+Behavior detection assigns **Brute Force** when an IP has at least 5 failed login-path requests (401/403) and **Path Scanning** when an IP requests at least 15 distinct 404 paths. Path-based probes such as `/wp-login.php` or `/.env` are labeled **Sensitive Path Probe** unless a stronger signature or behavior applies.
 
 ## Live Monitoring with WebSocket
 

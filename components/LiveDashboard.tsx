@@ -9,8 +9,13 @@ import {
 } from "react";
 import { Eye, EyeOff, Loader2, Wifi, WifiOff, XCircle } from "lucide-react";
 import { Dashboard } from "./Dashboard";
+import { classifyAttackBehavior } from "@/lib/behavior";
 import { aggregateLogData } from "@/lib/log-aggregator";
-import type { LogData, ParsedLogLine } from "@/lib/types";
+import type {
+  LogData,
+  ParsedLogLine,
+  ParseDiagnostics,
+} from "@/lib/types";
 
 interface LiveDashboardProps {
   wsUrl: string;
@@ -25,7 +30,18 @@ type ConnectionStatus =
 interface LiveWorkerMessage {
   parsedLine?: ParsedLogLine;
   error?: string;
+  errorCode?: "blank" | "malformed" | "method";
+  sample?: string;
 }
+
+const createEmptyDiagnostics = (): ParseDiagnostics => ({
+  totalLines: 0,
+  parsedLines: 0,
+  malformedLines: 0,
+  unsupportedMethodLines: 0,
+  ignoredBlankLines: 0,
+  sampleInvalidLines: [],
+});
 
 const MAX_RECONNECT_ATTEMPTS = 5;
 const BASE_RECONNECT_DELAY = 2000;
@@ -48,6 +64,7 @@ export function LiveDashboard({ wsUrl: initialWsUrl }: LiveDashboardProps) {
   const activeUrlRef = useRef(initialWsUrl);
   const linesRef = useRef<ParsedLogLine[]>([]);
   const pendingLinesRef = useRef<ParsedLogLine[]>([]);
+  const diagnosticsRef = useRef<ParseDiagnostics>(createEmptyDiagnostics());
   const attemptRef = useRef(0);
   const pingIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const reconnectTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
@@ -80,6 +97,7 @@ export function LiveDashboard({ wsUrl: initialWsUrl }: LiveDashboardProps) {
   const resetLiveData = useCallback(() => {
     linesRef.current = [];
     pendingLinesRef.current = [];
+    diagnosticsRef.current = createEmptyDiagnostics();
     setParsedLines([]);
     setLogData(null);
   }, []);
@@ -159,7 +177,7 @@ export function LiveDashboard({ wsUrl: initialWsUrl }: LiveDashboardProps) {
           // Not JSON, so treat the message as a raw access-log line.
         }
 
-        workerRef.current?.postMessage({ line: event.data, format: "nginx" });
+        workerRef.current?.postMessage({ line: event.data, format: "auto" });
       };
 
       ws.onerror = () => {
@@ -222,6 +240,33 @@ export function LiveDashboard({ wsUrl: initialWsUrl }: LiveDashboardProps) {
       const data = event.data;
       if (data.parsedLine) {
         pendingLinesRef.current.push(data.parsedLine);
+        diagnosticsRef.current.parsedLines++;
+        diagnosticsRef.current.totalLines++;
+        return;
+      }
+      if (!data.error) return;
+
+      const diagnostics = diagnosticsRef.current;
+      if (data.errorCode === "blank") {
+        diagnostics.ignoredBlankLines++;
+      } else if (data.errorCode === "method") {
+        diagnostics.unsupportedMethodLines++;
+        diagnostics.totalLines++;
+        if (
+          data.sample &&
+          diagnostics.sampleInvalidLines.length < 5
+        ) {
+          diagnostics.sampleInvalidLines.push(data.sample);
+        }
+      } else {
+        diagnostics.malformedLines++;
+        diagnostics.totalLines++;
+        if (
+          data.sample &&
+          diagnostics.sampleInvalidLines.length < 5
+        ) {
+          diagnostics.sampleInvalidLines.push(data.sample);
+        }
       }
     };
 
@@ -237,9 +282,14 @@ export function LiveDashboard({ wsUrl: initialWsUrl }: LiveDashboardProps) {
       const nextLines = pendingLinesRef.current;
       pendingLinesRef.current = [];
       const snapshot = [...linesRef.current, ...nextLines];
-      linesRef.current = snapshot;
-      setParsedLines(snapshot);
-      setLogData(aggregateLogData(snapshot));
+      const classified = classifyAttackBehavior(snapshot);
+      linesRef.current = classified;
+      setParsedLines(classified);
+      const diagnostics: ParseDiagnostics = {
+        ...diagnosticsRef.current,
+        sampleInvalidLines: [...diagnosticsRef.current.sampleInvalidLines],
+      };
+      setLogData(aggregateLogData(classified, {}, diagnostics));
     };
 
     const interval = setInterval(flush, FLUSH_INTERVAL);
@@ -430,7 +480,11 @@ export function LiveDashboard({ wsUrl: initialWsUrl }: LiveDashboardProps) {
       )}
 
       {logData && parsedLines.length > 0 ? (
-        <Dashboard stats={logData} parsedLines={parsedLines} />
+        <Dashboard
+          stats={logData}
+          parsedLines={parsedLines}
+          sourceLabel={`Live stream (${activeUrl})`}
+        />
       ) : (
         <div className="panel flex min-h-[200px] flex-col items-center justify-center gap-3 p-6 text-center">
           {isActive ? (

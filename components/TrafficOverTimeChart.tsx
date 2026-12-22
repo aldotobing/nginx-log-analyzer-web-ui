@@ -14,7 +14,13 @@ import {
 import { Line } from "react-chartjs-2";
 import { Activity } from "lucide-react";
 import { useIsDark } from "@/hooks/use-is-dark";
-import { formatHour, formatNumber } from "@/lib/format";
+import {
+  formatBucketSize,
+  formatDateTime,
+  formatNumber,
+  formatTimelineLabel,
+} from "@/lib/format";
+import type { TimelinePoint } from "@/lib/types";
 
 ChartJS.register(
   CategoryScale,
@@ -25,28 +31,25 @@ ChartJS.register(
   Filler
 );
 
-interface TrafficDataPoint {
-  hour: number;
-  count: number;
-}
-
 interface TrafficOverTimeChartProps {
-  data: TrafficDataPoint[];
+  data: TimelinePoint[];
+  bucketMs?: number;
   className?: string;
 }
 
 export default function TrafficOverTimeChart({
   data,
+  bucketMs = 0,
   className = "",
 }: TrafficOverTimeChartProps) {
   const isDark = useIsDark();
 
   const { sortedData, total, peak } = useMemo(() => {
-    const sorted = [...data].sort((a, b) => a.hour - b.hour);
+    const sorted = [...data].sort((a, b) => a.startMs - b.startMs);
     const sum = sorted.reduce((acc, item) => acc + item.count, 0);
     const peakPoint = sorted.reduce(
       (best, item) => (item.count > best.count ? item : best),
-      { hour: 0, count: 0 }
+      { startMs: 0, count: 0, clientErrors: 0, serverErrors: 0, attacks: 0 }
     );
     return { sortedData: sorted, total: sum, peak: peakPoint };
   }, [data]);
@@ -55,6 +58,7 @@ export default function TrafficOverTimeChart({
   const fillColor = isDark
     ? "rgba(101, 197, 189, 0.14)"
     : "rgba(36, 122, 122, 0.12)";
+  const attackColor = isDark ? "#e07575" : "#b93f3f";
   const gridColor = isDark
     ? "rgba(255, 255, 255, 0.08)"
     : "rgba(15, 23, 42, 0.07)";
@@ -62,7 +66,9 @@ export default function TrafficOverTimeChart({
 
   const chartData = useMemo(
     () => ({
-      labels: sortedData.map((item) => formatHour(item.hour)),
+      labels: sortedData.map((item) =>
+        formatTimelineLabel(item.startMs, bucketMs)
+      ),
       datasets: [
         {
           label: "Requests",
@@ -78,9 +84,24 @@ export default function TrafficOverTimeChart({
           pointHoverBorderColor: isDark ? "#12191d" : "#ffffff",
           pointHoverBorderWidth: 2,
         },
+        {
+          label: "Attacks",
+          data: sortedData.map((item) => item.attacks),
+          borderColor: attackColor,
+          backgroundColor: "transparent",
+          fill: false,
+          tension: 0.32,
+          borderWidth: 1.75,
+          borderDash: [4, 3],
+          pointRadius: 0,
+          pointHoverRadius: 4,
+          pointHoverBackgroundColor: attackColor,
+          pointHoverBorderColor: isDark ? "#12191d" : "#ffffff",
+          pointHoverBorderWidth: 2,
+        },
       ],
     }),
-    [sortedData, lineColor, fillColor, isDark]
+    [sortedData, bucketMs, lineColor, fillColor, attackColor, isDark]
   );
 
   const options = useMemo<ChartOptions<"line">>(
@@ -102,12 +123,25 @@ export default function TrafficOverTimeChart({
             : "rgba(15, 23, 42, 0.10)",
           borderWidth: 1,
           padding: 10,
-          displayColors: false,
+          displayColors: true,
           callbacks: {
-            title: (items) => `Hour ${items[0]?.label ?? ""}`,
+            title: (items) => {
+              const index = items[0]?.dataIndex ?? 0;
+              const point = sortedData[index];
+              return point ? formatDateTime(point.startMs) : "";
+            },
             label: (context) => {
               const value = context.parsed.y ?? 0;
-              return `${formatNumber(value)} requests`;
+              return `${context.dataset.label ?? "Requests"}: ${formatNumber(value)}`;
+            },
+            afterBody: (items) => {
+              const index = items[0]?.dataIndex ?? 0;
+              const point = sortedData[index];
+              if (!point) return "";
+              return [
+                `4xx errors: ${formatNumber(point.clientErrors)}`,
+                `5xx errors: ${formatNumber(point.serverErrors)}`,
+              ];
             },
           },
         },
@@ -120,7 +154,7 @@ export default function TrafficOverTimeChart({
             color: tickColor,
             maxRotation: 0,
             autoSkip: true,
-            maxTicksLimit: 12,
+            maxTicksLimit: 10,
             font: { size: 11 },
           },
         },
@@ -137,7 +171,7 @@ export default function TrafficOverTimeChart({
         },
       },
     }),
-    [isDark, gridColor, tickColor]
+    [isDark, gridColor, tickColor, sortedData]
   );
 
   return (
@@ -150,14 +184,16 @@ export default function TrafficOverTimeChart({
           <div>
             <h2 className="text-base font-semibold">Traffic over time</h2>
             <p className="mt-0.5 text-xs leading-5 app-muted">
-              Requests per hour of day, using the log&apos;s local time.
+              Chronological requests and attacks in{" "}
+              {formatBucketSize(bucketMs)} buckets (UTC log clock).
             </p>
           </div>
         </div>
         {total > 0 && (
           <div className="hidden items-center gap-2 sm:flex">
             <span className="pill">
-              Peak {formatHour(peak.hour)} · {formatNumber(peak.count)}
+              Peak {formatDateTime(peak.startMs)} ·{" "}
+              {formatNumber(peak.count)}
             </span>
             <span className="pill">{formatNumber(total)} total</span>
           </div>
@@ -170,9 +206,27 @@ export default function TrafficOverTimeChart({
             No traffic data available.
           </p>
         ) : (
-          <div className="h-64 sm:h-72">
-            <Line data={chartData} options={options} />
-          </div>
+          <>
+            <div className="h-64 sm:h-72">
+              <Line data={chartData} options={options} />
+            </div>
+            <div className="mt-3 flex flex-wrap items-center gap-4 text-xs app-muted">
+              <span className="flex items-center gap-1.5">
+                <span
+                  className="h-0.5 w-4 rounded-full"
+                  style={{ backgroundColor: lineColor }}
+                />
+                Requests
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span
+                  className="h-0.5 w-4 rounded-full"
+                  style={{ backgroundColor: attackColor }}
+                />
+                Attacks
+              </span>
+            </div>
+          </>
         )}
       </div>
     </section>

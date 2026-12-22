@@ -9,6 +9,8 @@ const DEFAULT_ATTACK_TYPES = [
   "Command Injection",
   "Directory Traversal",
   "Brute Force",
+  "Path Scanning",
+  "Sensitive Path Probe",
 ];
 
 interface AttackDistributionChartProps {

@@ -153,6 +153,7 @@ export default function Home() {
             <Dashboard
               stats={analysis.stats}
               parsedLines={analysis.parsedLines}
+              sourceLabel={analysis.sourceLabel}
             />
           </div>
         ) : analysis?.type === "live" ? (

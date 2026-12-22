@@ -12,7 +12,12 @@ import TopIpAddressesChart from "./TopIpAddressChart";
 import TopReferringUrlsChart from "./TopReferringUrlsChart";
 import TopRequestedUrlsChart from "./TopRequestedUrlsChart";
 import TopSuspiciousIpsChart from "./TopSuspiciousIpsChart";
+import { TimeRangeControl } from "./TimeRangeControl";
+import { EndpointDiagnostics } from "./EndpointDiagnostics";
+import { DataQualityPanel } from "./DataQualityPanel";
+import { ReportActions } from "./ReportActions";
 import { aggregateLogData } from "@/lib/log-aggregator";
+import { formatDateTime } from "@/lib/format";
 import type {
   FilterKey,
   Filters,
@@ -24,6 +29,7 @@ import type {
 interface DashboardProps {
   stats: LogData | null;
   parsedLines: ParsedLogLine[];
+  sourceLabel?: string;
 }
 
 const ATTACK_TYPES = [
@@ -32,6 +38,8 @@ const ATTACK_TYPES = [
   "Command Injection",
   "Directory Traversal",
   "Brute Force",
+  "Path Scanning",
+  "Sensitive Path Probe",
 ];
 
 const EMPTY_STATUS_CODES: StatusCodeCounts = {
@@ -49,12 +57,15 @@ const FILTER_LABELS: Record<FilterKey, string> = {
   attackType: "Attack type",
   path: "Path",
   referer: "Referrer",
+  from: "From",
+  to: "To",
 };
 
 const SECTIONS = [
   { id: "overview", label: "Overview" },
   { id: "security", label: "Security" },
   { id: "requests", label: "Requests" },
+  { id: "diagnostics", label: "Data quality" },
   { id: "sources", label: "Sources" },
 ];
 
@@ -73,7 +84,21 @@ function SectionHeading({
   );
 }
 
-export function Dashboard({ stats: initialLogData, parsedLines }: DashboardProps) {
+function formatFilterValue(key: FilterKey, value: string): string {
+  if (key === "from" || key === "to") {
+    const timestampMs = Number(value);
+    if (Number.isFinite(timestampMs)) {
+      return formatDateTime(timestampMs);
+    }
+  }
+  return value;
+}
+
+export function Dashboard({
+  stats: initialLogData,
+  parsedLines,
+  sourceLabel,
+}: DashboardProps) {
   const [filters, setFilters] = useState<Filters>({});
 
   const toggleFilter = useCallback((key: FilterKey, value: string) => {
@@ -86,6 +111,21 @@ export function Dashboard({ stats: initialLogData, parsedLines }: DashboardProps
       return { ...prev, [key]: value };
     });
   }, []);
+
+  const setFilterValue = useCallback(
+    (key: FilterKey, value: string | undefined) => {
+      setFilters((prev) => {
+        const next = { ...prev };
+        if (value === undefined || value === "") {
+          delete next[key];
+        } else {
+          next[key] = value;
+        }
+        return next;
+      });
+    },
+    []
+  );
 
   const removeFilter = useCallback((key: FilterKey) => {
     setFilters((prev) => {
@@ -107,16 +147,11 @@ export function Dashboard({ stats: initialLogData, parsedLines }: DashboardProps
     if (!initialLogData) return null;
     if (!hasActiveFilters) return initialLogData;
 
-    const result = aggregateLogData(parsedLines, filters);
-
-    if (filters.attackType && initialLogData.attackDistribution) {
-      return {
-        ...result,
-        attackDistribution: initialLogData.attackDistribution,
-      };
-    }
-
-    return result;
+    return aggregateLogData(
+      parsedLines,
+      filters,
+      initialLogData.parseDiagnostics
+    );
   }, [filters, hasActiveFilters, parsedLines, initialLogData]);
 
   if (!initialLogData || !filteredData) {
@@ -132,19 +167,27 @@ export function Dashboard({ stats: initialLogData, parsedLines }: DashboardProps
   const { requestStats } = filteredData;
   const httpMethods = filteredData.httpMethods ?? {};
   const statusCodes = filteredData.statusCodes ?? EMPTY_STATUS_CODES;
+  const statusCodeCounts = filteredData.statusCodeCounts ?? {};
   const attackDistribution = filteredData.attackDistribution ?? {};
-  const trafficOverTime = filteredData.trafficOverTime ?? [];
+  const timeline = filteredData.timeline ?? [];
+  const bucketMs = filteredData.bucketMs ?? 0;
+  const endpoints = filteredData.endpoints ?? {};
   const recentAttacks = filteredData.recentAttacks ?? [];
   const topIp = filteredData.topIp ?? {};
   const topReferrers = filteredData.topReferrers ?? {};
   const topRequestedUrls = filteredData.topRequestedUrls ?? {};
   const suspiciousIps = filteredData.suspiciousIps ?? {};
   const suspiciousIpCount = Object.keys(suspiciousIps).length;
+  const parseDiagnostics =
+    filteredData.parseDiagnostics ?? initialLogData.parseDiagnostics;
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <nav aria-label="Report sections" className="flex flex-wrap gap-2">
+      <div className="no-print flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <nav
+          aria-label="Report sections"
+          className="flex flex-wrap gap-2"
+        >
           {SECTIONS.map((section) => (
             <a key={section.id} href={`#${section.id}`} className="chip">
               {section.label}
@@ -152,7 +195,11 @@ export function Dashboard({ stats: initialLogData, parsedLines }: DashboardProps
           ))}
         </nav>
         {hasActiveFilters && (
-          <button type="button" className="btn btn-sm self-start" onClick={clearFilters}>
+          <button
+            type="button"
+            className="btn btn-sm self-start"
+            onClick={clearFilters}
+          >
             <X className="h-3.5 w-3.5" />
             Clear all filters
           </button>
@@ -165,23 +212,36 @@ export function Dashboard({ stats: initialLogData, parsedLines }: DashboardProps
             <Filter className="h-3.5 w-3.5" />
             Filters
           </span>
-          {activeFilterEntries.map(([key, value]) => (
-            <button
-              key={key}
-              type="button"
-              className="chip chip-active max-w-full"
-              onClick={() => removeFilter(key)}
-              aria-label={`Remove ${FILTER_LABELS[key]} filter ${value}`}
-            >
-              <span className="app-muted">{FILTER_LABELS[key]}:</span>
-              <span className="max-w-[220px] truncate font-mono" title={value}>
-                {value}
-              </span>
-              <X className="h-3 w-3 shrink-0" />
-            </button>
-          ))}
+          {activeFilterEntries.map(([key, value]) => {
+            const displayValue = formatFilterValue(key, value);
+            return (
+              <button
+                key={key}
+                type="button"
+                className="chip chip-active max-w-full"
+                onClick={() => removeFilter(key)}
+                aria-label={`Remove ${FILTER_LABELS[key]} filter ${displayValue}`}
+              >
+                <span className="app-muted">{FILTER_LABELS[key]}:</span>
+                <span
+                  className="max-w-[220px] truncate font-mono"
+                  title={value}
+                >
+                  {displayValue}
+                </span>
+                <X className="h-3 w-3 shrink-0" />
+              </button>
+            );
+          })}
         </div>
       )}
+
+      <ReportActions
+        data={filteredData}
+        parsedLines={parsedLines}
+        filters={filters}
+        sourceLabel={sourceLabel}
+      />
 
       {hasActiveFilters && requestStats.totalRequests === 0 && (
         <div className="panel px-4 py-3 text-sm app-muted">
@@ -201,7 +261,12 @@ export function Dashboard({ stats: initialLogData, parsedLines }: DashboardProps
           totalAttackAttempts={requestStats.totalAttackAttempts}
           suspiciousIps={suspiciousIpCount}
         />
-        <TrafficOverTimeChart data={trafficOverTime} />
+        <TimeRangeControl
+          timeRange={initialLogData.timeRange}
+          filters={filters}
+          onChange={setFilterValue}
+        />
+        <TrafficOverTimeChart data={timeline} bucketMs={bucketMs} />
       </section>
 
       <section id="security" className="scroll-mt-header space-y-4">
@@ -227,7 +292,7 @@ export function Dashboard({ stats: initialLogData, parsedLines }: DashboardProps
       <section id="requests" className="scroll-mt-header space-y-4">
         <SectionHeading
           title="Requests"
-          description="HTTP methods and response status distribution."
+          description="HTTP methods, exact response statuses, and per-endpoint errors and latency."
         />
         <div className="grid gap-4 lg:grid-cols-2">
           <HttpMethodsChart
@@ -237,10 +302,21 @@ export function Dashboard({ stats: initialLogData, parsedLines }: DashboardProps
           />
           <StatusCodesChart
             data={statusCodes}
+            exactCounts={statusCodeCounts}
             activeFilter={filters.status}
-            onToggle={(statusClass) => toggleFilter("status", statusClass)}
+            onToggle={(status) => toggleFilter("status", status)}
           />
         </div>
+        <EndpointDiagnostics
+          endpoints={endpoints}
+          requestTiming={filteredData.requestTiming}
+          activeFilter={filters.path}
+          onToggle={(path) => toggleFilter("path", path)}
+        />
+      </section>
+
+      <section id="diagnostics" className="scroll-mt-header space-y-4">
+        <DataQualityPanel diagnostics={parseDiagnostics} />
       </section>
 
       <section id="sources" className="scroll-mt-header space-y-4">

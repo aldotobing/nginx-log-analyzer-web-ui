@@ -417,3 +417,61 @@
     background: color-mix(in srgb, var(--app-muted) 40%, transparent);
   }
 }
+
+@media print {
+  @page {
+    margin: 12mm;
+    size: A4;
+  }
+
+  :root,
+  html.dark {
+    color-scheme: light;
+    --app-bg: #ffffff;
+    --app-surface: #ffffff;
+    --app-surface-muted: #f5f5f5;
+    --app-surface-hover: #eeeeee;
+    --app-border: #cccccc;
+    --app-text: #111111;
+    --app-muted: #555555;
+    --app-accent: #1f595c;
+    --app-primary: #1f595c;
+    --app-primary-hover: #17484b;
+    --app-primary-fg: #ffffff;
+    --app-danger: #9f3535;
+    --app-warn: #8a5316;
+    --app-violet: #50468e;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    color: #111111 !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  main {
+    max-width: none !important;
+    padding: 0 !important;
+  }
+
+  .panel {
+    break-inside: avoid;
+    box-shadow: none !important;
+  }
+
+  .panel-header {
+    break-after: avoid;
+  }
+
+  .scroll-mt-header {
+    scroll-margin-top: 0;
+  }
+
+  section {
+    break-inside: auto;
+  }
+}

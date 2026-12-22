@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import {
   Chart as ChartJS,
   CategoryScale,
@@ -32,20 +32,22 @@ const FALLBACK_COLOR = { base: "#68757d", hover: "#4e5c64" };
 
 interface StatusCodesChartProps {
   data: StatusCodeCounts;
+  exactCounts?: Record<string, number>;
   className?: string;
   activeFilter?: string | null;
-  onToggle?: (statusClass: string) => void;
+  onToggle?: (status: string) => void;
 }
 
 export function StatusCodesChart({
   data,
+  exactCounts = {},
   className = "",
   activeFilter,
   onToggle,
 }: StatusCodesChartProps) {
   const isDark = useIsDark();
 
-  const { entries, total } = useMemo(() => {
+  const { entries, total, exactEntries } = useMemo(() => {
     const extraKeys = Object.keys(data).filter(
       (key) => !STATUS_ORDER.includes(key)
     );
@@ -54,10 +56,24 @@ export function StatusCodesChart({
       .map((key) => [key, data[key] ?? 0] as const)
       .filter(([, count]) => count > 0);
     const sum = Object.values(data).reduce((acc, count) => acc + count, 0);
-    return { entries: nonZero, total: sum };
-  }, [data]);
+    const exact = Object.entries(exactCounts).sort(
+      ([a], [b]) => Number(a) - Number(b) || a.localeCompare(b)
+    );
+    return { entries: nonZero, total: sum, exactEntries: exact };
+  }, [data, exactCounts]);
 
   const successRate = formatPercent(data["2xx"] ?? 0, total);
+
+  const isClassActive = useCallback(
+    (statusClass: string): boolean => {
+      if (!activeFilter) return false;
+      if (activeFilter === statusClass) return true;
+      return (
+        /^\d{3}$/.test(activeFilter) && activeFilter.startsWith(statusClass[0])
+      );
+    },
+    [activeFilter]
+  );
 
   const chartData = useMemo(
     () => ({
@@ -68,7 +84,7 @@ export function StatusCodesChart({
           data: entries.map(([, count]) => count),
           backgroundColor: entries.map(
             ([key]) =>
-              (activeFilter === key
+              (isClassActive(key)
                 ? STATUS_COLORS[key]?.hover
                 : STATUS_COLORS[key]?.base) ?? FALLBACK_COLOR.base
           ),
@@ -82,7 +98,7 @@ export function StatusCodesChart({
         },
       ],
     }),
-    [entries, activeFilter]
+    [entries, isClassActive]
   );
 
   const options = useMemo<ChartOptions<"bar">>(
@@ -164,7 +180,8 @@ export function StatusCodesChart({
           <div>
             <h2 className="text-base font-semibold">Status codes</h2>
             <p className="mt-0.5 text-xs leading-5 app-muted">
-              Responses by status class. Click a bar or label to filter.
+              Responses by status class and exact code. Click a bar or label
+              to filter.
             </p>
           </div>
         </div>
@@ -187,7 +204,7 @@ export function StatusCodesChart({
             <div className="mt-4 flex flex-wrap justify-center gap-2">
               {entries.map(([key, count]) => {
                 const colors = STATUS_COLORS[key] ?? FALLBACK_COLOR;
-                const selected = activeFilter === key;
+                const selected = isClassActive(key);
                 return (
                   <button
                     key={key}
@@ -210,6 +227,45 @@ export function StatusCodesChart({
                 );
               })}
             </div>
+
+            {exactEntries.length > 0 && (
+              <div className="mt-4 border-t border-line pt-3">
+                <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide app-muted">
+                  Exact status codes
+                </p>
+                <div className="flex flex-wrap justify-center gap-2">
+                  {exactEntries.map(([code, count]) => {
+                    const statusClass = `${code[0]}xx`;
+                    const colors =
+                      STATUS_COLORS[statusClass] ?? FALLBACK_COLOR;
+                    const selected = activeFilter === code;
+                    return (
+                      <button
+                        key={code}
+                        type="button"
+                        onClick={() => onToggle?.(code)}
+                        aria-pressed={selected}
+                        className="chip"
+                      >
+                        <span
+                          className="h-2 w-2 rounded-full"
+                          style={{
+                            backgroundColor: selected
+                              ? colors.hover
+                              : colors.base,
+                          }}
+                        />
+                        <span className="font-mono">{code}</span>
+                        <span className="opacity-70">
+                          {formatNumber(count)} ·{" "}
+                          {formatPercent(count, total)}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </>
         )}
       </div>

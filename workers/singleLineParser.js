@@ -1,200 +1,275 @@
-self.onmessage = (e) => {
-  const data = e.data;
-  const line = data.line || data;
-  const format = data.format || "nginx";
-  
-  // console.log('Worker received line:', line);
-  // console.log('Format:', format);
+const validHttpMethods = [
+  "GET",
+  "POST",
+  "PUT",
+  "DELETE",
+  "HEAD",
+  "OPTIONS",
+  "PATCH",
+  "CONNECT",
+  "TRACE",
+];
 
-  // Valid HTTP methods
-  const validHttpMethods = [
-    "GET",
-    "POST",
-    "PUT",
-    "DELETE",
-    "HEAD",
-    "OPTIONS",
-    "PATCH",
-    "CONNECT",
-    "TRACE",
-  ];
-
-  // Enhanced attack patterns with comprehensive security checks
-  const attackPatterns = {
-    "SQL Injection": new RegExp([
-      // Basic SQLi indicators
-      "(?:%27|'|--\\s|/\\*.*?\\*/|%23|%2527)",
+const attackPatterns = {
+  "SQL Injection": new RegExp(
+    [
+      "(?:%27|'|%2527)\\s*(?:--|#|/\\*|\\b(?:OR|AND|X?OR|UNION|SELECT|INSERT|UPDATE|DELETE|DROP|WAITFOR)\\b)",
       "(?:;|%3[bB])\\s*(?:SELECT|INSERT|UPDATE|DELETE|DROP|ALTER|CREATE|EXEC|UNION|WAITFOR|SLEEP|SHUTDOWN)\\b",
-      // SQL commands and patterns
       "\\b(?:UNION\\s+(?:ALL\\s+)?SELECT|SELECT\\s+.*?\\bFROM|INSERT\\s+INTO|DELETE\\s+FROM|UPDATE\\s+\\w+\\s+SET|DROP\\s+(?:TABLE|DATABASE)|CREATE\\s+(?:TABLE|DATABASE)|ALTER\\s+TABLE)\\b",
-      // Logical operators and comparisons (both in query params and general)
-      "(?:[?&][^=]*=(?:%27|'|%2527).*?(?:OR|AND|X?OR|NOT).*?=|\\b(?:OR|AND|X?OR|NOT)\\s+['\\d]\\s*[=<>~!]?=)",
-      // Database functions and procedures
+      "(?:\\b(?:OR|AND|X?OR|NOT)\\b|\\|\\||&&)\\s*(?:['\"(]|\\d+\\s*(?:=|<>|!=|<|>|LIKE)\\s*\\d+)",
+      "[?&][^=]+=[^&]*(?:'|%27)[^&]*(?:=|--|%23|/\\*|\\b(?:OR|AND|UNION|SELECT)\\b)",
       "\\b(?:EXEC(?:UTE)?(?:\\(|\\s)|EXEC\\s+SP_|XP_|sp_|xp_|WAITFOR\\s+DELAY|SLEEP\\s*\\(|BENCHMARK\\s*\\(|PG_SLEEP\\s*\\(|UPDATEXML\\s*\\(|EXTRACTVALUE\\s*\\()",
-      // String operations
       "\\b(?:CHAR\\(|CONCAT\\(|GROUP_CONCAT\\()",
-      // Common SQLi in parameters
-      "[?&][^=]+=(?:%27|'|%2527).*?(?:OR|AND|X?OR|NOT).*?=",
-      "[?&][^=]+=.*?(?:--\\s|%23)"
-    ].join('|'), 'i'),
+      "(?:--\\s|%23|/\\*.*?\\*/)",
+    ].join("|"),
+    "i"
+  ),
 
-    "XSS": new RegExp([
-      // More comprehensive XSS patterns
-      "<script[^>]*>",                // Script tags
-      "javascript:",                  // JavaScript URIs
+  XSS: new RegExp(
+    [
+      "<script[^>]*>",
+      "javascript:",
       "(?:on(?:load|error|click|mouse(?:over|out|move)|key(?:down|up|press)|submit|focus|blur|change))\\s*=",
-      "eval\\s*\\(",                  // eval()
+      "eval\\s*\\(",
       "document\\.(?:cookie|location|write|URL|referrer)",
       "<(?:iframe|img|svg|object|embed|frame|frameset|meta|link|form|input|button|textarea|select|option|style|base|body|html)",
-      "expression\\s*\\(",            // CSS expressions
-      "data:text(?:html|javascript)",  // Data URIs (fixed missing pipe)
-      "vbscript:"                     // VBScript
-    ].join('|'), 'i'),
+      "expression\\s*\\(",
+      "data:text(?:html|javascript)",
+      "vbscript:",
+    ].join("|"),
+    "i"
+  ),
 
-    "Command Injection": new RegExp([
-      // More comprehensive command injection patterns
+  "Command Injection": new RegExp(
+    [
       "(?:[;&|`$(\\s]|%3[bBcC]|%26%26|%7[cC])\\s*(?:cat|ls|uname|whoami|pwd|rm|touch|wget|curl|scp|rsync|ftp|nc|ncat|nmap|ping|traceroute|telnet|ssh|bash|sh|zsh|dash|powershell|cmd\\.exe|cmd\\/c)\\b",
-      "\\$\\s*\\(.*\\)",              // $(command)
-      "`.*`",                         // `command`
-      "\\|\\|\\s*\\w+",               // || command
-      "&&\\s*\\w+",                   // && command
-      "\\|\\s*\\w+",                  // | command
-      ">\\s*\\w+",                    // > file
-      "<\\s*\\w+",                    // < file
-      "\\b(?:exec|system|passthru|shell_exec|popen|proc_open|pcntl_exec)\\s*\\("
-    ].join('|'), 'i'),
+      "\\$\\s*\\(.*\\)",
+      "`.*`",
+      "\\|\\|\\s*\\w+",
+      "&&\\s*\\w+",
+      "\\|\\s*\\w+",
+      ">\\s*\\w+",
+      "<\\s*\\w+",
+      "\\b(?:exec|system|passthru|shell_exec|popen|proc_open|pcntl_exec)\\s*\\(",
+    ].join("|"),
+    "i"
+  ),
 
-    "Directory Traversal": new RegExp([
-      // Match directory traversal sequences with at least two levels up
-      "(?:^|/|\\\\)(?:\\.{1,2}[/\\\\\\\\]){2,}",
-      // Match encoded traversal sequences
-      "(?:^|/|\\\\)(?:%2e%2e|%252e%252e|%c0%ae%c0%ae|%u002e%u002e)[/\\\\\\\\]",
-      // Match absolute paths to sensitive files
+  "Directory Traversal": new RegExp(
+    [
+      "(?:^|/|\\\\)(?:\\.{1,2}[\\./\\\\]){2,}",
+      "(?:^|/|\\\\)(?:%2e%2e|%252e%252e|%c0%ae%c0%ae|%u002e%u002e)[/\\\\]",
       "/(?:etc/(?:passwd|shadow|group|hosts)|proc/self/environ|windows/win\\.ini|boot\\.ini|php\\.ini|my\\.cnf)(?:/|$|\\x00)",
-      // Match Windows-style absolute paths
-      "^[a-zA-Z]:\\\\\\\\[^/]+",
-      // Match common path traversal patterns
+      "^[a-zA-Z]:\\\\[^/]+",
       "\\.\\.\\.(?:%2f|%252f|%5c|%255c)",
-      // Match null byte injection
       "\\\\x00|%00|\\\\0",
-      // Match double encoding
-      "%25(?:2e|25|5c|2f|5f|3d|3f|26|3a|3b)"
-    ].join('|'), 'i'),
+      "%25(?:2e|25|5c|2f|5f|3d|3f|26|3a|3b)",
+    ].join("|"),
+    "i"
+  ),
 
-    "Brute Force": new RegExp([
-      // More specific brute force patterns - focusing on common attack paths
-      "\\b(?:wp-|wp_|xmlrpc\\.php|admin-ajax\\.php|wp-login\\.php|wp-admin/)\\b",
+  "Sensitive Path Probe": new RegExp(
+    [
+      "\\b(?:wp-|wp_|xmlrpc\\.php|wp-login\\.php|wp-admin/)\\b",
       "\\b(?:/admin/|/wp-admin/|/administrator/|/backend/|/control/|/cp/|/cpanel/|/manager/|/admincp/|/admin[1-9]|/admin10/)\\b",
       "\\b(?:/login\\.(?:php|asp|aspx|jsp|do|pl|cgi|cfm|phtml|shtml|rb|py))\\b",
-      // Common brute force paths (more specific than just keywords)
-      "(?:/wp-login\\.php|/administrator/login|/admin/login|/user/login|/auth/login|/api/login|/v\\d+/login)"
-    ].join('|'), 'i')
-  };
+      "(?:/wp-login\\.php|/administrator/login|/admin/login|/user/login|/auth/login|/api/login|/v\\d+/login)",
+      "(?:^|/)(?:\\.env(?:\\..*)?|\\.git(?:/|$)|\\.svn(?:/|$)|phpmyadmin|pma(?:/|$)|server-status|server-info|actuator(?:/|$)|console(?:/|$)|web-console(?:/|$)|manager/html|jmx-console|xmlrpc\\.php)(?:/|\\?|$)",
+    ].join("|"),
+    "i"
+  ),
+};
 
-  // Parse log line
-  const parseLine = (line, format) => {
+function decodeForInspection(value) {
+  let decoded = value;
+  for (let pass = 0; pass < 2; pass++) {
     try {
-      let match;
-
-      if (format === "nginx") {
-        // Nginx pattern remains the same
-        match = line.match(
-          /^(?:\d{4}-\d{2}-\d{2}[T ]\S+\s+)?(\S+) - (\S+) \[([^\]]+)\] "(\S+) ([^"]*?)(?:\s+HTTP\/[\d.]+)?" (\d{3}) (\d+|-) "([^"]*)" "([^"]*)"(?: "([^"]*)")?$/
-        );
-        if (!match) return null;
-
-        // Split path and query parameters
-        const fullPath = match[5];
-        const [path, query] = fullPath.split('?');
-
-        return {
-          ipAddress: match[1],
-          remoteUser: match[2],
-          timestamp: match[3],
-          method: match[4],
-          path: path,
-          query: query || '',
-          fullPath: fullPath,
-          status: match[6],
-          bodyBytesSent: match[7] === "-" ? "0" : match[7],
-          referer: match[8],
-          userAgent: match[9],
-          xForwardedFor: match[10] || "-",
-        };
-      } else if (format === "apache") {
-        // Updated Apache pattern to be more flexible
-        match = line.match(
-          /^(?:\d{4}-\d{2}-\d{2}[T ]\S+\s+)?(\S+)\s+\S+\s+(\S+)\s+\[([^\]]+)\]\s+"(\S+)\s+([^\s"]+)(?:\s+HTTP\/[\d.]+)?"\s+(\d{3})\s+(\d+|-)/
-        );
-        if (!match) return null;
-
-        // Split path and query parameters for Apache
-        const fullPath = match[5];
-        const [path, query] = fullPath.split('?');
-
-        return {
-          ipAddress: match[1],
-          remoteUser: match[2],
-          timestamp: match[3],
-          method: match[4],
-          path: path,
-          query: query || '',
-          fullPath: fullPath,
-          status: match[6],
-          bodyBytesSent: match[7] === "-" ? "0" : match[7],
-          referer: "-",
-          userAgent: "-",
-          xForwardedFor: "-",
-        };
-      }
-
-      return null;
+      const next = decodeURIComponent(decoded.replace(/\+/g, " "));
+      if (next === decoded) break;
+      decoded = next;
     } catch {
-      return null;
+      break;
     }
-  };
+  }
+  return decoded;
+}
 
-  const trimmedLine = line.trim();
+function detectAttack(fullPath) {
+  const candidate = decodeForInspection(fullPath || "/");
+  for (const [type, pattern] of Object.entries(attackPatterns)) {
+    if (pattern.test(candidate)) return type;
+  }
+  return null;
+}
+
+function isNumericToken(value) {
+  return /^\d+(?:\.\d+)?$/.test(value);
+}
+
+function parseExtraFields(suffix) {
+  const result = {
+    xForwardedFor: "-",
+    requestTimeMs: null,
+    upstreamResponseTimeMs: null,
+    upstreamStatus: null,
+  };
+  if (!suffix || !suffix.trim()) return result;
+
+  const tokens = [];
+  const tokenPattern = /"([^"]*)"|(\S+)/g;
+  let match;
+  while ((match = tokenPattern.exec(suffix)) !== null) {
+    tokens.push({
+      value: match[1] !== undefined ? match[1] : match[2],
+      quoted: match[1] !== undefined,
+    });
+  }
+  if (tokens.length === 0) return result;
+
+  let index = 0;
+  if (tokens[0].quoted && !isNumericToken(tokens[0].value)) {
+    result.xForwardedFor = tokens[0].value || "-";
+    index = 1;
+  }
+
+  for (; index < tokens.length; index++) {
+    const token = tokens[index].value.trim();
+    if (!token || token === "-") continue;
+
+    if (
+      result.requestTimeMs !== null &&
+      result.upstreamStatus === null &&
+      /^[1-5]\d{2}$/.test(token)
+    ) {
+      result.upstreamStatus = token;
+      continue;
+    }
+
+    if (!isNumericToken(token)) continue;
+    const seconds = Number(token);
+    if (!Number.isFinite(seconds) || seconds < 0 || seconds > 3600) continue;
+    const ms = Math.round(seconds * 1000);
+    if (result.requestTimeMs === null) {
+      result.requestTimeMs = ms;
+    } else if (result.upstreamResponseTimeMs === null) {
+      result.upstreamResponseTimeMs = ms;
+    }
+  }
+
+  return result;
+}
+
+function parseNginxLine(line) {
+  const match = line.match(
+    /^(?:\d{4}-\d{2}-\d{2}[T ]\S+\s+)?(\S+) - (\S+) \[([^\]]+)\] "(\S+) ([^"]*?)(?:\s+HTTP\/[\d.]+)?" (\d{3}) (\d+|-) "([^"]*)" "([^"]*)"(.*)$/
+  );
+  if (!match) return null;
+
+  const fullPath = match[5];
+  const queryIndex = fullPath.indexOf("?");
+  const path = queryIndex === -1 ? fullPath : fullPath.slice(0, queryIndex);
+  const query = queryIndex === -1 ? "" : fullPath.slice(queryIndex + 1);
+  const extras = parseExtraFields(match[10] || "");
+
+  return {
+    ipAddress: match[1],
+    remoteUser: match[2],
+    timestamp: match[3],
+    method: match[4],
+    path,
+    query,
+    fullPath,
+    status: match[6],
+    bodyBytesSent: match[7] === "-" ? "0" : match[7],
+    referer: match[8],
+    userAgent: match[9],
+    xForwardedFor: extras.xForwardedFor,
+    requestTimeMs: extras.requestTimeMs,
+    upstreamResponseTimeMs: extras.upstreamResponseTimeMs,
+    upstreamStatus: extras.upstreamStatus,
+  };
+}
+
+function parseApacheLine(line) {
+  const match = line.match(
+    /^(?:\d{4}-\d{2}-\d{2}[T ]\S+\s+)?(\S+)\s+\S+\s+(\S+)\s+\[([^\]]+)\]\s+"(\S+)\s+([^\s"]+)(?:\s+HTTP\/[\d.]+)?"\s+(\d{3})\s+(\d+|-)(?:\s+"([^"]*)"\s+"([^"]*)")?(.*)$/
+  );
+  if (!match) return null;
+
+  const fullPath = match[5];
+  const queryIndex = fullPath.indexOf("?");
+  const path = queryIndex === -1 ? fullPath : fullPath.slice(0, queryIndex);
+  const query = queryIndex === -1 ? "" : fullPath.slice(queryIndex + 1);
+  const extras = parseExtraFields(match[10] || "");
+
+  return {
+    ipAddress: match[1],
+    remoteUser: match[2],
+    timestamp: match[3],
+    method: match[4],
+    path,
+    query: query || "",
+    fullPath,
+    status: match[6],
+    bodyBytesSent: match[7] === "-" ? "0" : match[7],
+    referer: match[8] || "-",
+    userAgent: match[9] || "-",
+    xForwardedFor: extras.xForwardedFor,
+    requestTimeMs: extras.requestTimeMs,
+    upstreamResponseTimeMs: extras.upstreamResponseTimeMs,
+    upstreamStatus: extras.upstreamStatus,
+  };
+}
+
+function parseLine(line, format) {
+  try {
+    if (format === "nginx" || format === "auto") {
+      const parsed = parseNginxLine(line);
+      if (parsed || format === "nginx") return parsed;
+    }
+    if (format === "apache" || format === "auto") {
+      return parseApacheLine(line);
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+self.onmessage = (e) => {
+  const data = e.data;
+  const line = typeof data === "string" ? data : data?.line;
+  const format = typeof data === "string" ? "auto" : data?.format || "auto";
+  const trimmedLine = typeof line === "string" ? line.trim() : "";
+
   if (!trimmedLine) {
-    // console.log('Empty line received');
-    self.postMessage({ error: "Empty line" });
+    self.postMessage({ error: "Empty line", errorCode: "blank" });
     return;
   }
 
   const parsedLine = parseLine(trimmedLine, format);
   if (!parsedLine) {
-    // console.log('Failed to parse line:', line);
-    self.postMessage({ error: "Failed to parse line" });
+    self.postMessage({
+      error: "Failed to parse line",
+      errorCode: "malformed",
+      sample: trimmedLine.slice(0, 240),
+    });
     return;
   }
 
   if (!validHttpMethods.includes(parsedLine.method)) {
-    // console.log('Invalid HTTP method:', parsedLine.method);
-    self.postMessage({ error: "Invalid HTTP method" });
+    self.postMessage({
+      error: "Invalid HTTP method",
+      errorCode: "method",
+      sample: trimmedLine.slice(0, 240),
+    });
     return;
   }
 
-  // console.log('Successfully parsed line:', parsedLine);
-
-  // Check for attacks in both path and query parameters
-  let attackType = null;
-  const fullPath = parsedLine.fullPath || parsedLine.path;
-  
-  // console.log('Checking for attacks in fullPath:', fullPath);
-  
-  // Check for attacks
-  for (const [type, pattern] of Object.entries(attackPatterns)) {
-    if (pattern.test(fullPath)) {
-      attackType = type;
-      break;
-    }
-  }
-
-  const result = {
-    ...parsedLine,
-    attackType,
-  };
-
-  // console.log('Sending result to main thread:', result);
-  self.postMessage({ parsedLine: result });
+  self.postMessage({
+    parsedLine: {
+      ...parsedLine,
+      attackType: detectAttack(parsedLine.fullPath || parsedLine.path),
+    },
+  });
 };

@@ -26,7 +26,7 @@ export function TopRequestedUrlsChart({
   return (
     <BarList
       title="Top requested URLs"
-      description="Most requested paths. Click a path to filter."
+      description="Most requested normalized paths. Click a path to filter."
       icon={Link2}
       items={items}
       total={totalRequests}

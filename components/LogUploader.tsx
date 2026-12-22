@@ -10,7 +10,13 @@ import {
   Loader2,
   Upload,
 } from "lucide-react";
-import type { LogData, ParsedLogLine, ParsedLogResult } from "@/lib/types";
+import { aggregateLogData } from "@/lib/log-aggregator";
+import { classifyAttackBehavior } from "@/lib/behavior";
+import type {
+  ParseDiagnostics,
+  ParsedLogLine,
+  ParsedLogResult,
+} from "@/lib/types";
 
 interface LogUploaderProps {
   onLogParsed: (result: ParsedLogResult) => void;
@@ -26,15 +32,15 @@ interface DetectedFormat {
 interface WorkerMessage {
   progress?: number;
   error?: string;
-  stats?: LogData;
   parsedLines?: ParsedLogLine[];
+  diagnostics?: ParseDiagnostics;
 }
 
 const METHODS = "GET|POST|PUT|DELETE|HEAD|OPTIONS|PATCH|TRACE|CONNECT";
 const ISO_PREFIX = "(?:\\d{4}-\\d{2}-\\d{2}[T ]\\S+\\s+)?";
 
 const NGINX_COMBINED_LINE = new RegExp(
-  `^${ISO_PREFIX}\\S+ - \\S+ \\[[^\\]]+\\] "(?:${METHODS}) [^"]*" \\d{3} (?:\\d+|-) "[^"]*" "[^"]*"(?: "[^"]*")?$`
+  `^${ISO_PREFIX}\\S+ - \\S+ \\[[^\\]]+\\] "(?:${METHODS}) [^"]*" \\d{3} (?:\\d+|-) "[^"]*" "[^"]*"\\s*.*$`
 );
 
 const APACHE_LINE = new RegExp(
@@ -133,15 +139,17 @@ export function LogUploader({ onLogParsed }: LogUploaderProps) {
           return;
         }
 
-        if (data.stats && data.parsedLines) {
+        if (data.parsedLines) {
           setProgress(100);
           setIsProcessing(false);
           setStage("idle");
           worker.terminate();
           workerRef.current = null;
+          const parsedLines = classifyAttackBehavior(data.parsedLines);
+          const stats = aggregateLogData(parsedLines, {}, data.diagnostics);
           onLogParsed({
-            stats: data.stats,
-            parsedLines: data.parsedLines,
+            stats,
+            parsedLines,
             sourceLabel,
           });
         }
